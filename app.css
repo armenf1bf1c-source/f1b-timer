@@ -410,3 +410,16 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .row2 .btn { flex: none; }
 .btn:disabled { opacity: .4; }
 .prof { width: 100%; display: block; }
+
+/* ------------------------------ App_v2: настоящий режим ------------------ */
+.btn-link { color: var(--muted); font-size: 14px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; }
+.t-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 12px; }
+.t-acts .btn { flex: none; }
+.t-acts[hidden] { display: none; }
+.t-reply { color: var(--muted); font-size: 13.5px; text-align: center; min-height: 18px; margin-top: 8px; }
+.dev.wait .dev-ico { background: rgba(255, 201, 40, .12); color: var(--acc); }
+.dev.lost { border-color: rgba(251, 146, 60, .4); }
+.dev .warn-t { color: var(--warn); }
+.nobt { margin: 4px 0 12px; }
+#linkChip { color: var(--warn); }
+.mk-me .mk-cone.none { display: none; }

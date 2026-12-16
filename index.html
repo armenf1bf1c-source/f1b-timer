@@ -21,7 +21,7 @@
       <div class="logo">F1B</div>
       <div>
         <div class="brand-t">Таймер F1B</div>
-        <div class="brand-s">Подключение по Bluetooth <span class="demo-tag">ДЕМО</span></div>
+        <div class="brand-s">Подключение по Bluetooth <span class="demo-tag" id="modeTag">ДЕМО</span></div>
       </div>
     </div>
     <div class="radar scan" id="radar">
@@ -34,7 +34,8 @@
       <button class="dev missing" id="devPult" data-kind="pult"></button>
     </div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
-    <p class="hint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
+    <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
+    <div class="pick-foot"><button class="btn-link" id="modeBtn">Демо-режим</button></div>
     <div class="spacer"></div>
   </section>
 
@@ -55,7 +56,7 @@
     <div class="top">
       <div class="top-row">
         <button class="fab sm" id="pBack" aria-label="Назад"></button>
-        <div class="devchip glass"><span class="dot ok" id="linkDot"></span><span>Пульт</span><span class="mono">FD54</span></div>
+        <div class="devchip glass"><span class="dot ok" id="linkDot"></span><span id="pChipT">Пульт</span><span class="mono" id="pChipN">FD54</span></div>
         <div class="bats">
           <div class="bat-chip glass"><small>П</small><span class="batt"><i id="bP"></i></span><span class="num" id="bPt">100%</span></div>
           <div class="bat-chip glass"><small>Т</small><span class="batt"><i id="bT"></i></span><span class="num" id="bTt">84%</span></div>
@@ -68,6 +69,7 @@
         <div class="fl-bar"><i id="flBar"></i></div>
       </div>
       <div class="netchip glass" id="netChip"></div>
+      <div class="netchip glass" id="linkChip"></div>
     </div>
 
     <div class="side">
@@ -161,21 +163,26 @@
   <section id="scr-timer" class="screen page">
     <div class="t-head">
       <button class="fab sm" id="tBack" aria-label="Назад"></button>
-      <div class="devchip" style="background:var(--surf)"><span class="dot ok"></span><span>Таймер</span><span class="mono">1B10</span></div>
-      <span class="demo-tag" style="margin-left:auto">ДЕМО</span>
+      <div class="devchip" style="background:var(--surf)"><span class="dot ok" id="tDot"></span><span>Таймер</span><span class="mono" id="tChipN">1B10</span></div>
+      <span class="demo-tag" id="tTag" style="margin-left:auto">ДЕМО</span>
     </div>
     <div class="card t-status">
       <svg class="t-ring" viewBox="0 0 96 96">
         <circle cx="48" cy="48" r="40" fill="none" stroke="#262D39" stroke-width="8"/>
-        <circle cx="48" cy="48" r="40" fill="none" stroke="#34D399" stroke-width="8" stroke-linecap="round" stroke-dasharray="211 252" transform="rotate(-90 48 48)"/>
-        <text x="48" y="54" text-anchor="middle" fill="#F2F4F7" font-family="Barlow Semi Condensed, Bahnschrift" font-weight="700" font-size="20">84%</text>
+        <circle id="tRing" cx="48" cy="48" r="40" fill="none" stroke="#34D399" stroke-width="8" stroke-linecap="round" stroke-dasharray="211 252" transform="rotate(-90 48 48)"/>
+        <text id="tPct" x="48" y="54" text-anchor="middle" fill="#F2F4F7" font-family="Barlow Semi Condensed, Bahnschrift" font-weight="700" font-size="20">84%</text>
       </svg>
       <div>
-        <div class="t-big">Выключен</div>
+        <div class="t-big" id="tState">Выключен</div>
         <div class="t-sub" id="tSub">на земле · DT 3:01</div>
-        <div class="t-sub">GPS 3D · 7 спутников · 4,04 В</div>
+        <div class="t-sub" id="tGps">GPS 3D · 7 спутников · 4,04 В</div>
       </div>
     </div>
+    <div class="t-acts" id="tActs" hidden>
+      <button class="btn" id="tBeep">Пискнуть</button>
+      <button class="btn" id="tPing">Проверить связь</button>
+    </div>
+    <div class="t-reply" id="tReply"></div>
     <div class="menu" id="tMenu"></div>
   </section>
 
@@ -307,5 +314,6 @@
 <script src="app.js"></script>
 <script src="view3d.js"></script>
 <script src="timer.js"></script>
+<script src="live.js"></script>
 </body>
 </html>

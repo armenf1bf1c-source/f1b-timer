@@ -281,8 +281,8 @@ function make3D(o) {
 // ---------------------------- 3D на карте пульта ----------------------------
 const V3 = make3D({
   el: $('#view3d'), msg: $('#v3msg'), labels: $('#v3labels'),
-  pts: () => FLIGHT.pts,
-  cur: () => { const s = sampleAt(S.sim); return { i: s.i === undefined ? -1 : s.i, s }; },
+  pts: () => (MODE === 'real' ? LIVE.pts : FLIGHT.pts),
+  cur: () => { if (MODE === 'real') { const n = LIVE.pts.length - 1; return { i: n, s: LIVE.pts[n] }; } const s = sampleAt(S.sim); return { i: s.i === undefined ? -1 : s.i, s }; },
   me: () => S.me, dtT: DT_AT,
   viewBtns: $$('#v3tools [data-v]'), followBtn: $('#v3follow'),
 });

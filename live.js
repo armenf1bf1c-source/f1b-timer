@@ -1,0 +1,471 @@
+// ============================================================================
+//  live.js - НАСТОЯЩИЙ режим приложения.
+//  * Bluetooth к таймеру и пульту (Web Bluetooth; на iPhone - браузер Bluefy).
+//    Сервис F1B из bt.ino (Timer_v8 / Pult_v2):
+//      STATUS - JSON 2 раза в секунду, CMD - команда (ping, beep, info), REPLY - ответ.
+//    Можно подключить оба устройства сразу.
+//  * GPS и компас телефона: где я, расстояние и стрелка до модели.
+//  * Карта: модель по данным пульта (LoRa), а если подключён только таймер -
+//    по данным самого таймера.
+//  FAI: телефон серво НЕ двигает и в полёт ничего не шлёт - только читает.
+//  Для проверки на компьютере без Bluetooth: адрес с ?mock=1 (придуманные платы).
+// ============================================================================
+'use strict';
+const UUID = {
+  svc: 'f1b10000-7a6d-4f1b-9e3a-2c5d8e1f0a01',
+  stat: 'f1b10001-7a6d-4f1b-9e3a-2c5d8e1f0a01',
+  cmd: 'f1b10002-7a6d-4f1b-9e3a-2c5d8e1f0a01',
+  reply: 'f1b10003-7a6d-4f1b-9e3a-2c5d8e1f0a01',
+};
+const MOCK = /[?&]mock=1/.test(location.search);
+const HAS_BT = MOCK || !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+let MODE = localStorage.getItem('f1b.mode') || 'real';
+const ARMENIA = [40.2, 44.85];                          // пока нет GPS телефона - вся Армения
+const ST_NAME = ['Выключен', 'Готов', 'Программа', 'Взведён', 'Полёт', 'DT', 'Села'];   // TState в Timer_v8
+const enc = new TextEncoder(), dec = new TextDecoder();
+const KIND = { timer: { t: 'Таймер', pre: 'F1B-Timer', ico: I.timer }, pult: { t: 'Пульт', pre: 'F1B-Pult', ico: I.pult } };
+
+// ============================================================================
+//  СВЯЗЬ С ОДНОЙ ПЛАТОЙ
+// ============================================================================
+class Link {
+  constructor(kind) {
+    this.kind = kind; this.dev = null; this.state = 'off'; this.data = null; this.rx = 0; this.n = 0;
+    this.q = Promise.resolve(); this.want = false; this.wait = null; this.hooked = false;
+    this.lastName = localStorage.getItem('f1b.name.' + kind) || '';
+  }
+  get name() { return (this.dev && this.dev.name) || this.lastName || KIND[this.kind].pre + '-…'; }
+  get short() { const m = this.name.match(/-([0-9A-F]{4})$/i); return m ? m[1] : ''; }
+  get fresh() { return this.state === 'on' && Date.now() - this.rx < 3000; }
+
+  // выбор платы в списке телефона (нужно нажатие пальцем - поэтому вызывать сразу из клика)
+  async pick() {
+    const pre = KIND[this.kind].pre;
+    this.dev = MOCK ? mockDevice(this.kind)
+      : await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: pre }], optionalServices: [UUID.svc] });
+    if (!this.hooked) { this.dev.addEventListener('gattserverdisconnected', () => this.lost()); this.hooked = true; }
+    this.lastName = this.dev.name || ''; localStorage.setItem('f1b.name.' + this.kind, this.lastName);
+    this.want = true;
+    await this.open();
+  }
+  async open() {
+    this.set('connecting');
+    const srv = await this.dev.gatt.connect();
+    const svc = await srv.getPrimaryService(UUID.svc);
+    this.cStat = await svc.getCharacteristic(UUID.stat);
+    this.cCmd = await svc.getCharacteristic(UUID.cmd);
+    this.cRep = await svc.getCharacteristic(UUID.reply);
+    this.cStat.addEventListener('characteristicvaluechanged', (e) => this.onStat(e.target.value));
+    this.cRep.addEventListener('characteristicvaluechanged', (e) => { if (this.wait) this.wait(dec.decode(e.target.value)); });
+    await this.cStat.startNotifications();
+    await this.cRep.startNotifications();
+    this.set('on');
+    this.readStat();
+  }
+  onStat(v) {
+    try { this.take(JSON.parse(dec.decode(v))); }
+    catch (e) { this.readStat(); }                    // iPhone мог обрезать длинную строку - дочитать целиком
+  }
+  readStat() {
+    if (this.reading || !this.cStat) return;
+    this.reading = true;
+    this.op(() => this.cStat.readValue())
+      .then((v) => { try { this.take(JSON.parse(dec.decode(v))); } catch (e) { /* пусто */ } })
+      .catch(() => {}).finally(() => { this.reading = false; });
+  }
+  take(j) { this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j); }
+  op(f) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }   // по одной операции за раз
+  // команда -> ответ (ping -> pong). Возвращает {r, ms}
+  send(cmd) {
+    if (this.state !== 'on') return Promise.reject(new Error('не подключён'));
+    return new Promise((res, rej) => {
+      const t0 = performance.now();
+      const to = setTimeout(() => { this.wait = null; rej(new Error('нет ответа')); }, 4000);
+      this.wait = (r) => { clearTimeout(to); this.wait = null; res({ r, ms: Math.round(performance.now() - t0) }); };
+      this.op(() => this.cCmd.writeValue(enc.encode(cmd))).catch((e) => { clearTimeout(to); this.wait = null; rej(e); });
+    });
+  }
+  lost() {
+    if (this.state === 'off') return;
+    this.set('lost');
+    if (this.want) this.retry();
+  }
+  retry() {                                          // переподключение без списка - каждые 2 с
+    clearTimeout(this.rt);
+    this.rt = setTimeout(async () => {
+      if (!this.want || this.state === 'on') return;
+      try { await this.open(); toast(KIND[this.kind].t + ': связь восстановлена'); }
+      catch (e) { this.set('lost'); this.retry(); }
+    }, 2000);
+  }
+  close() {
+    this.want = false; clearTimeout(this.rt); this.set('off');
+    try { if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect(); } catch (e) { /* пусто */ }
+  }
+  set(s) { this.state = s; LIVE.onState(this.kind); }
+}
+
+// ============================================================================
+//  GPS И КОМПАС ТЕЛЕФОНА
+// ============================================================================
+const GEO = {
+  pos: null, acc: null, hdg: null, gpsHdg: null, watch: null, err: '', cOn: false,
+  start() {
+    if (this.watch !== null) return;
+    if (MOCK) { this.watch = 1; this.pos = moveM(FIELD, -22, -14); this.acc = 4; this.hdg = 35; S.me = this.pos; return; }
+    if (!navigator.geolocation) { this.err = 'нет GPS в браузере'; return; }
+    this.watch = navigator.geolocation.watchPosition((p) => {
+      const first = !this.pos;
+      this.pos = [p.coords.latitude, p.coords.longitude]; this.acc = p.coords.accuracy; this.err = '';
+      if (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 0.8) this.gpsHdg = p.coords.heading;
+      S.me = this.pos;
+      if (first) LIVE.firstFix();
+    }, (e) => { this.err = e.code === 1 ? 'GPS не разрешён' : 'GPS: ' + e.message; },
+    { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
+  },
+  // компас: на iPhone нужно разрешение, и только по нажатию
+  async compass() {
+    if (this.cOn) return;
+    try {
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        const r = await DeviceOrientationEvent.requestPermission();
+        if (r !== 'granted') { toast('Компас не разрешён'); return; }
+      }
+      const h = (e) => {
+        if (e.webkitCompassHeading != null) this.hdg = e.webkitCompassHeading;
+        else if (e.absolute && e.alpha != null) this.hdg = (360 - e.alpha) % 360;
+      };
+      window.addEventListener('deviceorientationabsolute', h, true);
+      window.addEventListener('deviceorientation', h, true);
+      this.cOn = true; toast('Компас включён');
+    } catch (e) { toast('Компас недоступен'); }
+  },
+  heading() { return this.hdg != null ? this.hdg : this.gpsHdg; },
+};
+
+// ============================================================================
+//  ЖИВЫЕ ДАННЫЕ И ЭКРАНЫ
+// ============================================================================
+const LIVE = {
+  L: { timer: new Link('timer'), pult: new Link('pult') },
+  pts: [], model: null, start: null, dtLL: null, lastSt: -1, vs: 0, pAlt: null, pT: 0, mapReady: false,
+
+  // откуда брать данные модели: пульт (LoRa), иначе таймер напрямую
+  src() {
+    const p = this.L.pult, t = this.L.timer;
+    if (p.state !== 'off') return p;
+    if (t.state !== 'off') return t;
+    return p;
+  },
+
+  // ---------------- экран выбора
+  cards() {
+    $('#radar').classList.toggle('scan', !Object.values(this.L).some((l) => l.state === 'on'));
+    const on = Object.values(this.L).filter((l) => l.state === 'on').length;
+    $('#scanLabel').innerHTML = !HAS_BT ? '<b style="color:var(--warn)">Этот браузер не умеет Bluetooth</b>'
+      : on ? `Подключено: <b>${on}</b>` : 'Нажми на устройство — телефон покажет список';
+    $('#pickHint').innerHTML = !HAS_BT ? 'На iPhone открой эту страницу в браузере <b>Bluefy</b>.<br>Пока можно посмотреть демо-режим.'
+      : 'Можно подключить оба сразу.<br>Включи таймер и пульт кнопкой WAKE.';
+    $('#rescan').style.display = 'none';
+    for (const k of ['timer', 'pult']) this.card(k);
+  },
+  card(k) {
+    const l = this.L[k], el = $(k === 'timer' ? '#devTimer' : '#devPult'), j = l.data || {};
+    const cls = { off: '', connecting: 'wait', on: 'found', lost: 'lost' }[l.state];
+    el.className = 'dev ' + cls;
+    let s;
+    if (l.state === 'on') {
+      const bat = j.bat != null ? `<span class="i"><span class="batt"><i style="width:${j.bat}%"></i></span>${j.bat}%</span>` : '';
+      const lora = `<span class="i"><span class="bars l${j.lora ? lvl(j.rssi) : 0}"><i></i><i></i><i></i><i></i></span>${j.lora ? 'LoRa ' + j.rssi + ' дБм' : 'LoRa нет'}</span>`;
+      const st = k === 'timer' ? (ST_NAME[j.st] || '—') : (j.st != null && j.lora ? 'Таймер: ' + (ST_NAME[j.st] || '—') : 'Таймер не слышно');
+      s = `${bat}${lora}<span class="i" style="color:var(--text)">${st}</span>`;
+    } else if (l.state === 'connecting') s = 'подключаюсь…';
+    else if (l.state === 'lost') s = '<span class="warn-t">связь потеряна — переподключаю…</span>';
+    else s = 'не подключён — нажми';
+    el.innerHTML = `<div class="dev-ico">${KIND[k].ico}</div>
+      <div class="dev-mid"><div class="dev-t">${KIND[k].t}</div><div class="dev-n mono">${l.name}</div><div class="dev-s">${s}</div></div>
+      <div class="dev-go">${I.go}</div>`;
+  },
+  async pickCard(k) {
+    const l = this.L[k];
+    if (l.state === 'on' || l.state === 'lost') { this.openKind(k); return; }
+    if (l.state === 'connecting') return;
+    if (!HAS_BT) { toast('Нужен браузер Bluefy'); return; }
+    try {
+      await l.pick();
+      this.openKind(k);
+    } catch (e) {
+      l.state = 'off'; this.card(k);
+      if (e && e.name !== 'NotFoundError') toast('Не подключилось: ' + (e.message || e));
+    } finally { $('#connecting').classList.remove('show'); }
+  },
+  openKind(k) { if (k === 'pult') this.openMap(); else this.openTimer(); },
+
+  // ---------------- события связи
+  onState(k) {
+    const l = this.L[k];
+    if (l.state === 'connecting') {
+      $('#connIco').innerHTML = KIND[k].ico;
+      $('#connT').textContent = 'Подключаюсь к ' + KIND[k].t.toLowerCase() + 'у…';
+      $('#connS').textContent = l.name;
+      if ($('#scr-pick').classList.contains('active')) $('#connecting').classList.add('show');
+    } else $('#connecting').classList.remove('show');
+    if (l.state === 'lost') toast(KIND[k].t + ': связь потеряна');
+    if ($('#scr-pick').classList.contains('active')) this.cards();
+    if ($('#scr-timer').classList.contains('active')) this.renderTimer();
+  },
+  onData(k, j) {
+    if ($('#scr-pick').classList.contains('active')) this.card(k);
+    if (k === 'timer' && $('#scr-timer').classList.contains('active')) this.renderTimer();
+    if (this.src().kind === k) this.trackPoint(j);
+  },
+
+  // ---------------- трек модели (копится, пока подключены)
+  phaseOf(j) {
+    if (j.st === 4) return j.fly < 60 && this.vs > 0.4 ? 'climb' : 'glide';
+    if (j.st === 5) return 'dt';
+    if (j.st === 6) return 'landed';
+    return 'ground';
+  },
+  trackPoint(j) {
+    const now = Date.now() / 1000;
+    if (j.balt != null) {                                   // вертикальная скорость по барометру
+      if (this.pAlt != null && now - this.pT > 0.3) { const v = (j.balt - this.pAlt) / (now - this.pT); this.vs = this.vs * 0.6 + v * 0.4; }
+      if (now - this.pT > 0.3) { this.pAlt = j.balt; this.pT = now; }
+    }
+    const st = j.st ?? -1;
+    if (st >= 0 && st <= 3 && this.lastSt >= 4) this.clearTrack();   // новый полёт - старый трек убрать
+    const gps = j.lat && j.lon && j.fix >= 2;               // fix: 0 нет, 2 - 2D, 3 - 3D
+    if (gps) this.model = [j.lat, j.lon];
+    if (gps && st === 4 && this.lastSt !== 4 && !this.start) this.start = this.model.slice();
+    if (gps && st === 5 && this.lastSt !== 5) this.dtLL = this.model.slice();
+    this.lastSt = st;
+    if (!gps || st < 4) return;
+    const last = this.pts[this.pts.length - 1];
+    if (last && distM([last.lat, last.lon], this.model) < 1 && now - last.t < 2) return;
+    const p = { t: now, lat: j.lat, lon: j.lon, alt: j.balt || 0, hdg: j.hdg || 0, vs: this.vs, phase: this.phaseOf(j) };
+    this.pts.push(p);
+    if (this.mapReady) this.drawPoint(p, last);
+  },
+  clearTrack() {
+    this.pts = []; this.start = null; this.dtLL = null;
+    if (!this.mapReady) return;
+    for (const k of ['climb', 'glide', 'dt']) { tracks[k].line.setLatLngs([]); tracks[k].halo.setLatLngs([]); }
+  },
+  drawPoint(p, prev) {
+    const k = p.phase === 'landed' ? 'dt' : p.phase === 'ground' ? 'glide' : p.phase;
+    if (prev && prev.phase !== p.phase) { tracks[k].line.addLatLng([prev.lat, prev.lon]); tracks[k].halo.addLatLng([prev.lat, prev.lon]); }
+    tracks[k].line.addLatLng([p.lat, p.lon]); tracks[k].halo.addLatLng([p.lat, p.lon]);
+  },
+
+  // ---------------- карта
+  openMap() {
+    GEO.start();
+    openPult();
+    $('#demoBar').style.display = 'none';
+    if (!this.mapReady) {
+      this.mapReady = true;
+      for (const m of [mk.start, mk.dt, mk.model, mk.me, lineLbl]) if (map.hasLayer(m)) map.removeLayer(m);
+      line.setLatLngs([]);
+      let prev = null; this.pts.forEach((p) => { this.drawPoint(p, prev); prev = p; });
+      const c = this.model || GEO.pos;
+      if (c) map.setView(c, 17); else map.setView(ARMENIA, 8);
+      setFollow(true);
+    }
+  },
+  firstFix() {                                              // первая точка GPS телефона - показать себя
+    if (this.mapReady && !this.model) map.setView(GEO.pos, 17);
+  },
+  render() {
+    const lk = this.src(), j = lk.data || {}, me = GEO.pos, m = this.model;
+    const has = (x, on) => { if (on && !map.hasLayer(x)) x.addTo(map); if (!on && map.hasLayer(x)) map.removeLayer(x); };
+    // верх: кто подключён
+    $('#pChipT').textContent = KIND[lk.kind].t; $('#pChipN').textContent = lk.short;
+    $('#linkDot').className = 'dot ' + (lk.fresh ? 'ok' : '');
+    $('#linkDot').style.background = lk.fresh ? '' : 'var(--warn)';
+    const chip = $('#linkChip');
+    const msg = lk.state === 'off' ? 'Не подключено — назад, выбери пульт или таймер'
+      : lk.state === 'lost' ? 'Связь потеряна — переподключаю…' : !lk.fresh ? 'Жду данные…' : '';
+    chip.textContent = msg; chip.classList.toggle('show', !!msg);
+    const pj = this.L.pult.data || {}, tj = this.L.timer.data || {};
+    const bp = this.L.pult.state !== 'off' ? pj.bat : null;
+    const bt = this.L.timer.state !== 'off' && tj.bat != null ? tj.bat : (pj.tbat != null && pj.tbat >= 0 && pj.lora ? pj.tbat : null);
+    $('#bP').style.width = (bp ?? 0) + '%'; $('#bPt').textContent = bp != null ? bp + '%' : '—';
+    $('#bT').style.width = (bt ?? 0) + '%'; $('#bTt').textContent = bt != null ? bt + '%' : '—';
+
+    // я
+    has(mk.me, !!me);
+    if (me) {
+      mk.me.setLatLng(me);
+      const el = mk.me.getElement(), h = GEO.heading();
+      if (el) { const c = el.querySelector('.mk-cone'); c.classList.toggle('none', h == null); if (h != null) c.style.transform = `rotate(${h}deg)`; }
+    }
+    // модель
+    const timerHeard = lk.kind === 'timer' || pj.lora;
+    has(mk.model, !!m);
+    if (m) {
+      mk.model.setLatLng(m);
+      const el = mk.model.getElement();
+      if (el) { el.querySelector('.mk-plane').style.transform = `rotate(${j.hdg || 0}deg)`; el.querySelector('.mk-wrap').classList.toggle('landed', j.st === 6); }
+    }
+    has(mk.start, !!this.start); if (this.start) mk.start.setLatLng(this.start);
+    has(mk.dt, !!this.dtLL); if (this.dtLL) mk.dt.setLatLng(this.dtLL);
+    // линия я -> модель
+    let d = null, b = null;
+    if (me && m) {
+      d = distM(me, m); b = bearing(me, m);
+      line.setLatLngs([me, m]); has(lineLbl, d >= 25);
+      lineLbl.setLatLng([(me[0] + m[0]) / 2, (me[1] + m[1]) / 2]);
+      const lb = lineLbl.getElement(); if (lb) lb.firstChild.textContent = fmtDist(d).join(' ');
+    } else { line.setLatLngs([]); has(lineLbl, false); }
+
+    // плашка полёта
+    const st = timerHeard ? (j.st ?? -1) : -1, ph = PHASE[this.phaseOf(j)] || PHASE.ground;
+    const fly = j.fly || 0, dt = j.dt || 0;
+    $('#flDot').style.background = st < 0 ? 'var(--muted)' : ph.c;
+    $('#flState').textContent = st >= 0 ? ST_NAME[st] || '—' : lk.kind === 'pult' && lk.fresh ? 'Таймер не слышно' : 'Нет данных';
+    $('#flTime').textContent = fmtTime(fly);
+    $('#flDt').textContent = st === 4 && dt ? 'до DT ' + fmtTime(dt - fly) : st === 5 ? 'DT сработал' : st === 6 ? 'модель села' : dt ? 'DT ' + fmtTime(dt) : '';
+    $('#flBar').style.width = (dt ? Math.min(100, fly / dt * 100) : 0) + '%';
+    $('#flBar').style.background = st >= 5 ? 'var(--bad)' : 'var(--acc)';
+
+    // нижняя панель
+    $('#stDot').style.background = $('#flDot').style.background;
+    $('#stText').textContent = st >= 0 ? (st === 4 ? ph.st : ST_NAME[st]) : 'Жду таймер';
+    const [dv, du] = d != null ? fmtDist(d) : ['—', ''];
+    $('#dist').textContent = dv; $('#distU').textContent = du;
+    const h = GEO.heading(), near = d != null && d < 15;
+    $('#distS').innerHTML = !m ? 'у модели нет GPS' : !me ? (GEO.err || 'жду GPS телефона…')
+      : near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>'
+      : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>` + (h == null ? ' · <u>компас: нажми на стрелку</u>' : '');
+    $('#dist').style.color = near ? 'var(--ok)' : '';
+    $('#dialArrow').style.transform = `rotate(${b == null ? 0 : b - (h || 0)}deg)`;
+    $('#dialArrow').style.opacity = b == null ? 0.25 : 1;
+    $('#mAlt').innerHTML = j.balt != null && timerHeard ? `${Math.round(j.balt)}<small>м</small>` : '—';
+    $('#mVs').innerHTML = timerHeard && j.balt != null ? `${comma(this.vs)}<small>м/с</small>` : '—';
+    $('#mVs').style.color = this.vs > 0.2 ? 'var(--ok)' : this.vs < -1.5 ? 'var(--bad)' : '';
+    $('#mStart').innerHTML = this.start && m ? fmtDist(distM(this.start, m)).join('<small>') + '</small>' : '—';
+    const age = lk.kind === 'pult' ? j.age : (Date.now() - lk.rx) / 1000;
+    $('#mAge').innerHTML = age != null && lk.rx ? `${comma(age)}<small>с</small>` : '—';
+    $('#rCoord').textContent = m ? `${m[0].toFixed(6)}, ${m[1].toFixed(6)}` : '—';
+    $('#rGps').textContent = j.fix != null ? `${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} ${plural(j.sat || 0, 'спутник', 'спутника', 'спутников')}` : '—';
+    $('#rHdg').textContent = j.hdg != null ? `${Math.round(j.hdg)}°` : '—';
+    $('#rLora').textContent = j.lora ? `${j.rssi} дБм` : lk.kind === 'timer' ? 'пульт не слышно' : 'нет связи';
+
+    if (V3.on) V3.update();
+
+    // следить: модель в середине (если её нет - я)
+    const tgt = m || me;
+    if (S.follow && tgt) {
+      const size = map.getSize(), pt = map.latLngToContainerPoint(tgt);
+      const top = 170, bot = size.y - $('#sheet').offsetHeight - 30;
+      if (pt.x < 50 || pt.x > size.x - 80 || pt.y < top || pt.y > bot) {
+        const target = map.containerPointToLatLng([size.x / 2, (top + bot) / 2]), c = map.getCenter();
+        map.panTo([c.lat + tgt[0] - target.lat, c.lng + tgt[1] - target.lng], { animate: true, duration: 0.6 });
+      }
+    }
+  },
+
+  // ---------------- экран таймера
+  openTimer() {
+    show('scr-timer');
+    this.renderTimer();
+  },
+  renderTimer() {
+    const l = this.L.timer, j = l.data || {};
+    $('#tTag').style.display = 'none';
+    $('#tActs').hidden = false;
+    $('#tChipN').textContent = l.short || '—';
+    $('#tDot').className = 'dot ' + (l.fresh ? 'ok' : '');
+    $('#tDot').style.background = l.fresh ? '' : 'var(--warn)';
+    if (l.state === 'off') {
+      $('#tState').textContent = 'Не подключён';
+      $('#tSub').textContent = 'назад → нажми «Таймер»';
+      $('#tGps').textContent = this.L.pult.data && this.L.pult.data.lora ? 'пульт слышит таймер по LoRa' : '';
+      $('#tPct').textContent = '—'; $('#tRing').setAttribute('stroke-dasharray', '0 252');
+      return;
+    }
+    if (l.state === 'lost') { $('#tState').textContent = 'Нет связи'; $('#tSub').textContent = 'переподключаю…'; }
+    const bat = j.bat;
+    if (bat != null) {
+      $('#tPct').textContent = bat + '%';
+      $('#tRing').setAttribute('stroke-dasharray', `${(bat / 100 * 251.3).toFixed(1)} 252`);
+      $('#tRing').setAttribute('stroke', bat > 40 ? '#34D399' : bat > 20 ? '#FB923C' : '#F87171');
+    }
+    if (l.state !== 'on' || !l.data) return;
+    $('#tState').textContent = ST_NAME[j.st] || '—';
+    $('#tSub').textContent = j.st === 4 ? `в полёте ${fmtTime(j.fly)} · до DT ${fmtTime(j.dt - j.fly)}`
+      : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos ?? '—'}`;
+    $('#tGps').textContent = `GPS ${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} спутн. · ` + (j.lora ? `пульт ${j.rssi} дБм` : 'пульт не слышно');
+  },
+  async cmd(c, ok) {
+    const l = this.L.timer;
+    if (l.state !== 'on') { toast('Таймер не подключён'); return; }
+    $('#tReply').textContent = c + ' …';
+    try { const { r, ms } = await l.send(c); $('#tReply').textContent = ok(r, ms); }
+    catch (e) { $('#tReply').textContent = c + ': ' + e.message; }
+  },
+};
+
+// ============================================================================
+//  ПРИДУМАННЫЕ ПЛАТЫ ДЛЯ ПРОВЕРКИ НА КОМПЬЮТЕРЕ (?mock=1)
+//  Строки JSON как у настоящих плат; уведомление режется до 182 байт, как на iPhone.
+// ============================================================================
+function mockDevice(kind) {
+  const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); };
+  const fire = (n, e) => (ev[n] || []).forEach((f) => f(e));
+  const t0 = Date.now();
+  const json = () => {
+    const t = (Date.now() - t0) / 1000 * 5 - 15, s = sampleAt(t);
+    const st = t < 0 ? 3 : s.phase === 'climb' || s.phase === 'glide' ? 4 : s.phase === 'dt' ? 5 : 6;
+    const base = { dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
+    return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
+      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), ...(kind === 'pult' ? { age: 0.4 } : {}) });
+  };
+  const dv = (s) => new DataView(enc.encode(s).buffer);
+  const ch = (u) => {
+    const c = { addEventListener: (n, f) => on(u + n, f), startNotifications: async () => c, readValue: async () => dv(u === UUID.stat ? json() : '') };
+    if (u === UUID.cmd) c.writeValue = async (b) => { const cmd = dec.decode(b); setTimeout(() => fire(UUID.reply + 'characteristicvaluechanged', { target: { value: dv(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown') } }), 40); };
+    return c;
+  };
+  const dev = {
+    name: kind === 'timer' ? 'F1B-Timer-1B10' : 'F1B-Pult-FD54', addEventListener: on,
+    gatt: {
+      connected: false,
+      connect: async () => {
+        await new Promise((r) => setTimeout(r, 500));
+        dev.gatt.connected = true;
+        clearInterval(dev.tm);
+        dev.tm = setInterval(() => fire(UUID.stat + 'characteristicvaluechanged', { target: { value: dv(json().slice(0, 182)) } }), 500);
+        return { getPrimaryService: async () => ({ getCharacteristic: async (u) => ch(u) }) };
+      },
+      disconnect: () => { dev.gatt.connected = false; clearInterval(dev.tm); fire('gattserverdisconnected'); },
+    },
+  };
+  return dev;
+}
+
+// ============================================================================
+//  ЗАПУСК
+// ============================================================================
+(function liveStart() {
+  $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
+  $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
+  $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
+  if (MODE === 'real') {
+    // таймер: пункт "Карта", пометка "демо" у разделов, которых ещё нет в прошивке
+    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go !== 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
+    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
+    const m = document.createElement('button');
+    m.className = 'card mi';
+    m.innerHTML = `<span class="dev-ico">${I.me}</span><span><div class="mi-t">Карта</div><div class="mi-s">Где модель и где я</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span>`;
+    m.addEventListener('click', () => LIVE.openMap());
+    $('#tMenu').prepend(m);
+    $('#tBeep').addEventListener('click', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? 'Таймер пискнул ✓' : 'Ответ: ' + r)));
+    $('#tPing').addEventListener('click', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? `Связь есть ✓ ответ за ${ms} мс` : 'Ответ: ' + r)));
+    $('#dialArrow').parentElement.addEventListener('click', () => GEO.compass());
+    $('#distS').addEventListener('click', () => GEO.compass());
+    setInterval(() => { if (MODE === 'real' && $('#scr-pick').classList.contains('active')) LIVE.cards(); }, 1000);
+  }
+  scan();
+})();

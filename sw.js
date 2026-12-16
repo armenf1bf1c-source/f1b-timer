@@ -1,7 +1,7 @@
 // Service worker: приложение и карта работают без интернета.
 //  - плитки карты: сначала из памяти, иначе из сети (и сохраняю);
 //  - файлы приложения: сначала из сети (чтобы видеть правки), без сети - из памяти.
-const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-v1';
+const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-v2';
 const TILE_HOSTS = ['server.arcgisonline.com'];
 self.addEventListener('install', (e) => { self.skipWaiting(); });
 self.addEventListener('activate', (e) => { e.waitUntil(self.clients.claim()); });
@@ -18,7 +18,8 @@ self.addEventListener('fetch', (e) => {
     }));
     return;
   }
-  e.respondWith(fetch(e.request).then((r) => {
+  // no-cache: всегда спросить сервер, не изменился ли файл (иначе iPhone держит старое до 10 мин)
+  e.respondWith(fetch(e.request, { cache: 'no-cache' }).then((r) => {
     if (r.ok) { const cl = r.clone(); caches.open(APP_CACHE).then((c) => c.put(e.request, cl)); }
     return r;
   }).catch(() => caches.match(e.request)));

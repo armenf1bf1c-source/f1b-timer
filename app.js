@@ -1,7 +1,7 @@
 // ============================================================================
-//  App_v1 - приложение F1B (макет): выбор устройства + карта пульта.
-//  Связи с платами ещё нет: устройства и полёт - ДЕМО. Bluetooth подключим
-//  следующим шагом (сервис F1B из bt.ino).
+//  App_v2 - приложение F1B: выбор устройства + карта пульта.
+//  Два режима: НАСТОЯЩИЙ (Bluetooth к платам, GPS телефона - см. live.js)
+//  и ДЕМО (придуманный полёт, как в App_v1).
 // ============================================================================
 'use strict';
 const $ = (s) => document.querySelector(s);
@@ -141,6 +141,7 @@ function devCard(kind, found) {
     <div class="dev-go">${I.go}</div>`;
 }
 function scan() {
+  if (MODE === 'real') { LIVE.cards(); return; }
   S.scanning = true;
   $('#radar').classList.add('scan');
   $('#scanLabel').textContent = 'Ищу устройства…';
@@ -155,6 +156,7 @@ function scan() {
   setTimeout(() => { S.scanning = false; $('#radar').classList.remove('scan'); }, 4200);
 }
 function connect(kind) {
+  if (MODE === 'real') { LIVE.pickCard(kind); return; }
   const d = DEVS[kind];
   if ($('#dev' + (kind === 'timer' ? 'Timer' : 'Pult')).classList.contains('missing')) { toast(d.title + ' не найден'); return; }
   $('#connIco').innerHTML = d.ico;
@@ -204,7 +206,7 @@ function initMap() {
   lineLbl = L.marker(FIELD, { icon: divIcon('<div class="mk-label num">—</div>', '', [0, 0]), interactive: false }).addTo(map);
   mk.start = L.marker(FIELD, { icon: divIcon('<div class="mk-pin"><div class="pin s"><b>СТАРТ</b><i></i></div></div>', '', [0, 0]), interactive: false }).addTo(map);
   mk.dt = L.marker(FIELD, { icon: divIcon('<div class="mk-pin"><div class="pin dt"><b>DT</b><i></i></div></div>', '', [0, 0]), interactive: false });
-  mk.me = L.marker(S.me, { icon: divIcon('<div class="mk-me"><div class="mk-cone"></div><div class="mk-dot"></div></div>', '', [80, 80]), interactive: false, zIndexOffset: 500 }).addTo(map);
+  mk.me = L.marker(S.me || FIELD, { icon: divIcon('<div class="mk-me"><div class="mk-cone"></div><div class="mk-dot"></div></div>', '', [80, 80]), interactive: false, zIndexOffset: 500 }).addTo(map);
   mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + PLANE_SVG + '</div></div>', '', [52, 52]), zIndexOffset: 1000 }).addTo(map);
   mk.model.on('click', () => { $('#sheet').classList.add('open'); sheetSize(); });
 
@@ -217,7 +219,9 @@ function sheetSize() {
   requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', $('#sheet').offsetHeight + 'px'));
 }
 function fitAll() {
-  const pts = [S.me, modelPos()];
+  const pts = [S.me, modelPos()].filter(Boolean);
+  if (MODE === 'real') LIVE.pts.forEach((p) => pts.push([p.lat, p.lon]));
+  if (!pts.length) return;
   for (const k of ['climb', 'glide', 'dt']) tracks[k].line.getLatLngs().forEach((p) => pts.push([p.lat, p.lng]));
   map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 150], paddingBottomRight: [96, $('#sheet').offsetHeight + 80], maxZoom: 18 });   // справа - кнопки
 }
@@ -228,7 +232,7 @@ function sampleAt(t) {
   const i = Math.min(FLIGHT.pts.length - 1, Math.floor(t / 0.5));
   return { ...FLIGHT.pts[i], i };
 }
-const modelPos = () => { const s = sampleAt(S.sim); return [s.lat, s.lon]; };
+const modelPos = () => { if (MODE === 'real') return LIVE.model || S.me; const s = sampleAt(S.sim); return [s.lat, s.lon]; };
 
 // ---- телефон: стоит у старта, после посадки идёт к модели
 function stepMe(dtSim) {
@@ -351,12 +355,13 @@ function openPult() {
     $('#dPhases').innerHTML = seg.map(([a, b, c]) => `<i style="flex:${b - a};background:${c}"></i>`).join('');
     setInterval(tick, 100);
   }
-  setTimeout(() => { map.invalidateSize(); sheetSize(); render(); }, 50);
+  setTimeout(() => { map.invalidateSize(); sheetSize(); if (MODE === 'real') LIVE.render(); else render(); }, 50);
 }
 let lastTick = performance.now();
 function tick() {
   const now = performance.now(), dtR = Math.min(0.3, (now - lastTick) / 1000); lastTick = now;
   if (!$('#scr-pult').classList.contains('active')) return;
+  if (MODE === 'real') { LIVE.render(); return; }
   if (S.play) {
     const dts = dtR * S.speed;
     S.sim = Math.min(S.sim + dts, +$('#dRange').max);
@@ -468,15 +473,15 @@ function bind() {
     $('#btn3d').classList.toggle('on', on);
     $('#btn3d').textContent = on ? '2D' : '3D';
     V3.on = on;
-    if (on && !V3.ready) await V3.init(); else if (on) { V3.resize(); V3.update(true); }
+    if (on && !V3.ready) await V3.init(); else if (on) { V3.resize(); if (MODE === 'real') V3.load(); else V3.update(true); }
   });
   $$('#v3tools [data-v]').forEach((b) => b.addEventListener('click', () => V3.view(b.dataset.v)));
   $('#v3follow').addEventListener('click', () => V3.follow());
   $('#btnLayers').addEventListener('click', (e) => { e.stopPropagation(); $('#popLayers').classList.toggle('show'); });
   $$('.lay').forEach((b) => b.addEventListener('click', () => { setLayer(b.dataset.layer); $('#popLayers').classList.remove('show'); }));
   document.addEventListener('click', (e) => { if (!e.target.closest('#popLayers')) $('#popLayers').classList.remove('show'); });
-  $('#btnModel').addEventListener('click', () => { setFollow(true); map.setView(modelPos(), Math.max(map.getZoom(), 16.5)); });
-  $('#btnMe').addEventListener('click', () => { setFollow(false); map.setView(S.me, Math.max(map.getZoom(), 17)); });
+  $('#btnModel').addEventListener('click', () => { const p = modelPos(); if (!p) { toast('Модель ещё без GPS'); return; } setFollow(true); map.setView(p, Math.max(map.getZoom(), 16.5)); });
+  $('#btnMe').addEventListener('click', () => { if (!S.me) { toast('Жду GPS телефона'); return; } setFollow(false); map.setView(S.me, Math.max(map.getZoom(), 17)); });
   $('#btnFit').addEventListener('click', () => { setFollow(false); fitAll(); });
 
   $('#handle').addEventListener('click', () => { $('#sheet').classList.toggle('open'); sheetSize(); });
@@ -487,7 +492,7 @@ function bind() {
     if (dy < -30) $('#sheet').classList.add('open'); else if (dy > 30) $('#sheet').classList.remove('open'); sheetSize();
   });
   $('#btnCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('#rCoord').textContent); toast('Координаты скопированы'); });
-  $('#btnNav').addEventListener('click', () => { const p = modelPos(); window.open(`https://www.google.com/maps/dir/?api=1&destination=${p[0].toFixed(6)},${p[1].toFixed(6)}&travelmode=walking`, '_blank'); });
+  $('#btnNav').addEventListener('click', () => { const p = modelPos(); if (!p) { toast('Модель ещё без GPS'); return; } window.open(`https://www.google.com/maps/dir/?api=1&destination=${p[0].toFixed(6)},${p[1].toFixed(6)}&travelmode=walking`, '_blank'); });
 
   $('#dPlay').addEventListener('click', () => { if (S.sim >= +$('#dRange').max) restartDemo(); setPlay(!S.play); });
   $$('#dSpeed button').forEach((b) => b.addEventListener('click', () => {
@@ -516,5 +521,5 @@ function bind() {
 }
 
 bind();
-scan();
+// запуск - в конце live.js (там выбирается режим)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
