@@ -1,9 +1,26 @@
 // ============================================================================
-//  App_v3 - приложение F1B: выбор устройства + карта пульта.
+//  App_v4 - приложение F1B: выбор устройства + карта пульта.
 //  Два режима: НАСТОЯЩИЙ (Bluetooth к платам, GPS телефона - см. live.js)
 //  и ДЕМО (придуманный полёт, как в App_v1).
 // ============================================================================
 'use strict';
+// Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
+// страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
+const BUILD = 4;
+(function buildCheck() {
+  const m = document.querySelector('meta[name="f1b-build"]');
+  if (m && m.content === String(BUILD)) return;
+  const k = 'f1b.reset', t = +(sessionStorage.getItem(k) || 0);
+  if (Date.now() - t < 60000) return;
+  sessionStorage.setItem(k, Date.now());
+  // убрать старый service worker и старую память приложения, потом загрузить страницу заново
+  const go = () => location.replace(location.pathname + '?r=' + Date.now());
+  const p = [];
+  if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister()))));
+  if (window.caches) p.push(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('f1b-app')).map((k) => caches.delete(k)))));
+  Promise.all(p).then(go, go);
+  throw new Error('старая страница из памяти - перезагружаю');
+})();
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
@@ -551,4 +568,4 @@ function bind() {
 
 bind();
 // запуск - в конце live.js (там выбирается режим)
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js?v=' + BUILD).catch(() => {});

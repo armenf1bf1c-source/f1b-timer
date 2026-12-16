@@ -5,12 +5,46 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
+<meta name="f1b-build" content="4">
+<script>
+// Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
+(function () {
+  var shown = 0;
+  function box(msg) {
+    if (shown++ > 4) return;
+    var go = function () {
+      var b = document.getElementById('errBox');
+      if (!b) {
+        b = document.createElement('div'); b.id = 'errBox';
+        b.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:99999;background:#7f1d1d;color:#fff;font:13px/1.4 -apple-system,sans-serif;padding:10px 12px;border-radius:12px;white-space:pre-wrap;word-break:break-word';
+        b.innerHTML = '<b>Ошибка программы — пришли снимок экрана</b><div id="errTxt"></div><button id="errReset" style="margin-top:8px;padding:8px 12px;border-radius:8px;border:0;background:#fff;color:#7f1d1d;font-weight:700">Сбросить и перезагрузить</button>';
+        document.body.appendChild(b);
+        document.getElementById('errReset').onclick = function () { window.f1bReset(); };
+      }
+      document.getElementById('errTxt').textContent += '\n' + msg;
+    };
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  }
+  window.onerror = function (m, src, line, col) { box(m + ' (' + String(src || '').split('/').pop() + ':' + line + ')'); };
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; box('Promise: ' + (r && (r.message || r.name) || r)); });
+  // полный сброс: убрать service worker и память приложения, загрузить заново
+  window.f1bReset = function () {
+    var done = function () { location.replace(location.pathname + '?r=' + Date.now()); };
+    try {
+      var p = [];
+      if (navigator.serviceWorker) p.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+      if (window.caches) p.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('f1b-app') === 0; }).map(function (k) { return caches.delete(k); })); }));
+      Promise.all(p).then(done, done);
+    } catch (e) { done(); }
+  };
+})();
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="app.css?v=4">
 </head>
 <body>
 <div id="app">
@@ -325,9 +359,9 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js"></script>
-<script src="view3d.js"></script>
-<script src="timer.js"></script>
-<script src="live.js"></script>
+<script src="app.js?v=4"></script>
+<script src="view3d.js?v=4"></script>
+<script src="timer.js?v=4"></script>
+<script src="live.js?v=4"></script>
 </body>
 </html>
