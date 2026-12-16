@@ -423,3 +423,22 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .nobt { margin: 4px 0 12px; }
 #linkChip { color: var(--warn); }
 .mk-me .mk-cone.none { display: none; }
+
+/* ------------------------------ App_v3: полный экран 3D ------------------- */
+#view3d.full, .f3d.full { position: fixed !important; inset: 0 !important; height: auto !important; min-height: 0; margin: 0 !important; z-index: 3000; display: block; }
+.hud { display: none; position: absolute; left: 8px; right: 8px; top: calc(8px + var(--safe-t)); flex-direction: column; gap: 6px; pointer-events: none; z-index: 5; }
+.full .hud { display: flex; }
+.full .v3legend { display: none; }
+.full .v3tools { bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+.hud-row { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 10px; border-radius: 12px; font-size: 13px; color: var(--muted); }
+.hud-row b { color: var(--text); font-size: 13px; text-transform: uppercase; letter-spacing: .04em; }
+.hud-row .hud-t { font: 700 17px var(--font-c); color: var(--text); letter-spacing: 0; text-transform: none; }
+.hud-x, .hud-play { pointer-events: auto; margin-left: auto; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: rgba(255, 255, 255, .08); color: var(--text); flex: none; }
+.hud-play { margin-left: 0; background: var(--acc); color: var(--acc-ink); }
+.hud-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px 8px; padding: 7px 10px; border-radius: 12px; }
+.hud-i { min-width: 0; }
+.hud-i small { display: block; font-size: 10px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hud-i b { font: 700 14px/1.25 var(--font-c); white-space: nowrap; }
+.hud-i b small { display: inline; font: 600 10px var(--font); color: var(--muted); margin-left: 2px; text-transform: none; letter-spacing: 0; }
+.full #v3labels, .full .v3labels { z-index: 1; }
+.bt-diag { color: var(--muted); font-size: 12px; text-align: center; line-height: 1.5; margin: 6px 8px 14px; }

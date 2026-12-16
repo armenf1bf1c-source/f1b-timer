@@ -585,8 +585,16 @@ function setFT(t) {
   FD.charts.forEach(drawChart);
   renderNow();
   if (F3 && F3.on) F3.update();
+  fHudFill();
 }
-function setFPlay(on) { FD.play = on; $('#fpPlay').innerHTML = on ? I.pause : I.play; }
+function fHudFill() {
+  if (!$('#f3d').classList.contains('full')) return;
+  $('#fhTime').textContent = $('#fpTime').textContent;
+  $('#fhTitle').textContent = $('#fdTitle').textContent;
+  $('#fhPlay').innerHTML = FD.play ? I.pause : I.play;
+  $('#fhGrid').innerHTML = [...$$('#fNow .m')].map((m) => `<div class="hud-i"><small>${m.querySelector('.m-l').textContent}</small><b class="num" style="${m.querySelector('.m-v').getAttribute('style') || ''}">${m.querySelector('.m-v').innerHTML}</b></div>`).join('');
+}
+function setFPlay(on) { FD.play = on; $('#fpPlay').innerHTML = on ? I.pause : I.play; if ($('#fhPlay')) $('#fhPlay').innerHTML = on ? I.pause : I.play; }
 function renderSum() {
   const st = stats(FD.F);
   const m = (l, v, u, s) => `<div class="m"><div class="m-l">${l}</div><div class="m-v num">${v}<small>${u || ''}</small></div>${s ? `<div class="m-s">${s}</div>` : ''}</div>`;
@@ -645,7 +653,11 @@ let fLast = performance.now();
   }));
   $$('.back-t').forEach((b) => { b.innerHTML = I.back; b.addEventListener('click', () => { show('scr-timer'); $('#tSub').textContent = `на земле · DT ${fmtT(INTIMER.steps[LAST].t, true)}`; }); });
   $('#fdBack').innerHTML = I.back;
-  $('#fdBack').addEventListener('click', () => { setFPlay(false); if (F3) F3.on = false; show('scr-flights'); renderFlights(); });
+  $('#f3dFull').innerHTML = I_FULL; $('#fHudX').innerHTML = I_SMALL;
+  $('#f3dFull').addEventListener('click', () => { if (!F3) return; setFull($('#f3d'), !$('#f3d').classList.contains('full'), F3); fHudFill(); });
+  $('#fHudX').addEventListener('click', () => F3 && setFull($('#f3d'), false, F3));
+  $('#fhPlay').addEventListener('click', () => $('#fpPlay').click());
+  $('#fdBack').addEventListener('click', () => { if ($('#f3d').classList.contains('full') && F3) setFull($('#f3d'), false, F3); setFPlay(false); if (F3) F3.on = false; show('scr-flights'); renderFlights(); });
   for (const id of ['#pSync', '#sSync']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) syncAct(b.dataset.act); });
 
   // правка времени

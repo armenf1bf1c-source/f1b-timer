@@ -18,7 +18,8 @@ const UUID = {
   reply: 'f1b10003-7a6d-4f1b-9e3a-2c5d8e1f0a01',
 };
 const MOCK = /[?&]mock=1/.test(location.search);
-const HAS_BT = MOCK || !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
+// Bluefy может подключить Bluetooth к странице чуть позже загрузки - поэтому проверяю каждый раз, а не один раз
+const hasBt = () => MOCK || !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 let MODE = localStorage.getItem('f1b.mode') || 'real';
 const ARMENIA = [40.2, 44.85];                          // пока нет GPS телефона - вся Армения
 const ST_NAME = ['Выключен', 'Готов', 'Программа', 'Взведён', 'Полёт', 'DT', 'Села'];   // TState в Timer_v8
@@ -38,13 +39,10 @@ class Link {
   get short() { const m = this.name.match(/-([0-9A-F]{4})$/i); return m ? m[1] : ''; }
   get fresh() { return this.state === 'on' && Date.now() - this.rx < 3000; }
 
-  // выбор платы в списке телефона (нужно нажатие пальцем - поэтому вызывать сразу из клика)
-  async pick() {
-    const pre = KIND[this.kind].pre;
-    this.dev = MOCK ? mockDevice(this.kind)
-      : await navigator.bluetooth.requestDevice({ filters: [{ namePrefix: pre }], optionalServices: [UUID.svc] });
-    if (!this.hooked) { this.dev.addEventListener('gattserverdisconnected', () => this.lost()); this.hooked = true; }
-    this.lastName = this.dev.name || ''; localStorage.setItem('f1b.name.' + this.kind, this.lastName);
+  // взять выбранную в списке плату и подключиться
+  async attach(dev) {
+    if (this.dev !== dev) { this.dev = dev; dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) this.lost(); }); }
+    this.lastName = dev.name || this.lastName; localStorage.setItem('f1b.name.' + this.kind, this.lastName);
     this.want = true;
     await this.open();
   }
@@ -105,6 +103,28 @@ class Link {
   set(s) { this.state = s; LIVE.onState(this.kind); }
 }
 
+// Список телефона. В списке - платы с именем F1B-... ИЛИ с сервисом F1B.
+// all = true: показать вообще все устройства вокруг (если плат в списке не видно).
+function btRequest(kind, all) {
+  if (MOCK) return Promise.resolve(mockDevice(kind || 'pult'));
+  const opt = all ? { acceptAllDevices: true, optionalServices: [UUID.svc] }
+    : { filters: kind ? [{ namePrefix: KIND[kind].pre }, { services: [UUID.svc] }] : [{ namePrefix: 'F1B-' }, { services: [UUID.svc] }], optionalServices: [UUID.svc] };
+  return navigator.bluetooth.requestDevice(opt);
+}
+// таймер это или пульт: по имени, а если имени нет - спросить у самой платы (поле dev в STATUS)
+async function btKind(dev, wanted) {
+  const n = dev.name || '';
+  if (n.startsWith('F1B-Timer')) return 'timer';
+  if (n.startsWith('F1B-Pult')) return 'pult';
+  const srv = await dev.gatt.connect();
+  let svc;
+  try { svc = await srv.getPrimaryService(UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw new Error('это не таймер и не пульт F1B'); }
+  try {
+    const j = JSON.parse(dec.decode(await (await svc.getCharacteristic(UUID.stat)).readValue()));
+    return j.dev === 'T' ? 'timer' : j.dev === 'P' ? 'pult' : wanted || 'pult';
+  } catch (e) { return wanted || 'pult'; }
+}
+
 // ============================================================================
 //  GPS И КОМПАС ТЕЛЕФОНА
 // ============================================================================
@@ -148,7 +168,7 @@ const GEO = {
 // ============================================================================
 const LIVE = {
   L: { timer: new Link('timer'), pult: new Link('pult') },
-  pts: [], model: null, start: null, dtLL: null, lastSt: -1, vs: 0, pAlt: null, pT: 0, mapReady: false,
+  pts: [], model: null, start: null, dtLL: null, dtT: null, lastSt: -1, vs: 0, pAlt: null, pT: 0, mapReady: false,
 
   // откуда брать данные модели: пульт (LoRa), иначе таймер напрямую
   src() {
@@ -162,12 +182,26 @@ const LIVE = {
   cards() {
     $('#radar').classList.toggle('scan', !Object.values(this.L).some((l) => l.state === 'on'));
     const on = Object.values(this.L).filter((l) => l.state === 'on').length;
-    $('#scanLabel').innerHTML = !HAS_BT ? '<b style="color:var(--warn)">Этот браузер не умеет Bluetooth</b>'
+    $('#scanLabel').innerHTML = !hasBt() ? '<b style="color:var(--warn)">Этот браузер не умеет Bluetooth</b>'
       : on ? `Подключено: <b>${on}</b>` : 'Нажми на устройство — телефон покажет список';
-    $('#pickHint').innerHTML = !HAS_BT ? 'На iPhone открой эту страницу в браузере <b>Bluefy</b>.<br>Пока можно посмотреть демо-режим.'
+    $('#pickHint').innerHTML = !hasBt() ? 'На iPhone открой эту страницу в браузере <b>Bluefy</b>.<br>Пока можно посмотреть демо-режим.'
       : 'Можно подключить оба сразу.<br>Включи таймер и пульт кнопкой WAKE.';
     $('#rescan').style.display = 'none';
     for (const k of ['timer', 'pult']) this.card(k);
+    this.diag();
+  },
+  // строка проверки Bluetooth внизу экрана выбора
+  diag() {
+    const ua = navigator.userAgent, br = /Bluefy/i.test(ua) ? 'Bluefy' : /CriOS/.test(ua) ? 'Chrome iPhone' : /iPhone|iPad/.test(ua) ? 'Safari' : 'браузер';
+    let t = `Bluetooth в странице: <b>${hasBt() ? 'есть' : 'нет'}</b> · ${br}`;
+    if (this.avail === false) t += ' · <b style="color:var(--warn)">Bluetooth выключен или Bluefy не разрешён</b> (Настройки iPhone → Bluefy → Bluetooth)';
+    if (this.err) t += `<br><span style="color:var(--warn)">${this.err}</span>`;
+    $('#btDiag').innerHTML = t;
+    $('#btAll').style.display = hasBt() ? '' : 'none';
+    if (hasBt() && navigator.bluetooth.getAvailability && !this.availAsked) {
+      this.availAsked = true;
+      navigator.bluetooth.getAvailability().then((a) => { this.avail = a; this.diag(); }).catch(() => {});
+    }
   },
   card(k) {
     const l = this.L[k], el = $(k === 'timer' ? '#devTimer' : '#devPult'), j = l.data || {};
@@ -186,17 +220,24 @@ const LIVE = {
       <div class="dev-mid"><div class="dev-t">${KIND[k].t}</div><div class="dev-n mono">${l.name}</div><div class="dev-s">${s}</div></div>
       <div class="dev-go">${I.go}</div>`;
   },
-  async pickCard(k) {
-    const l = this.L[k];
-    if (l.state === 'on' || l.state === 'lost') { this.openKind(k); return; }
-    if (l.state === 'connecting') return;
-    if (!HAS_BT) { toast('Нужен браузер Bluefy'); return; }
+  async pickCard(k, all) {
+    const l = k && this.L[k];
+    if (l && (l.state === 'on' || l.state === 'lost')) { this.openKind(k); return; }
+    if (l && l.state === 'connecting') return;
+    if (!hasBt()) { toast('Bluetooth в странице нет — открой в Bluefy'); this.diag(); return; }
+    let kind = k;
     try {
-      await l.pick();
-      this.openKind(k);
+      const dev = await btRequest(k, all);                // сразу из нажатия - иначе iPhone не покажет список
+      this.err = '';
+      kind = await btKind(dev, k);
+      if (k && kind !== k) toast(`Это ${KIND[kind].t.toLowerCase()} — подключаю как ${KIND[kind].t.toLowerCase()}`);
+      await this.L[kind].attach(dev);
+      this.openKind(kind);
     } catch (e) {
-      l.state = 'off'; this.card(k);
-      if (e && e.name !== 'NotFoundError') toast('Не подключилось: ' + (e.message || e));
+      if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
+      if (e && e.name === 'NotFoundError') this.err = 'Список закрыт без выбора. Если плат в списке не было — нажми «Показать все устройства».';
+      else { this.err = 'Ошибка: ' + ((e && (e.name ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast('Не подключилось'); }
+      if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
   },
   openKind(k) { if (k === 'pult') this.openMap(); else this.openTimer(); },
@@ -242,13 +283,15 @@ const LIVE = {
     this.lastSt = st;
     if (!gps || st < 4) return;
     const last = this.pts[this.pts.length - 1];
-    if (last && distM([last.lat, last.lon], this.model) < 1 && now - last.t < 2) return;
-    const p = { t: now, lat: j.lat, lon: j.lon, alt: j.balt || 0, hdg: j.hdg || 0, vs: this.vs, phase: this.phaseOf(j) };
+    if (last && distM([last.lat, last.lon], this.model) < 1 && now - last.rt < 2) return;
+    // t - секунды от старта полёта (как в записи таймера), rt - время телефона
+    const p = { t: last ? last.t + (now - last.rt) : (j.fly || 0), rt: now, lat: j.lat, lon: j.lon, alt: j.balt || 0, hdg: j.hdg || 0, vs: this.vs, phase: this.phaseOf(j) };
     this.pts.push(p);
+    if (st === 5 && this.dtT == null) this.dtT = p.t;
     if (this.mapReady) this.drawPoint(p, last);
   },
   clearTrack() {
-    this.pts = []; this.start = null; this.dtLL = null;
+    this.pts = []; this.start = null; this.dtLL = null; this.dtT = null;
     if (!this.mapReady) return;
     for (const k of ['climb', 'glide', 'dt']) { tracks[k].line.setLatLngs([]); tracks[k].halo.setLatLngs([]); }
   },
@@ -449,6 +492,7 @@ function mockDevice(kind) {
 //  ЗАПУСК
 // ============================================================================
 (function liveStart() {
+  if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; }
   $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
   $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
   $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
@@ -466,6 +510,7 @@ function mockDevice(kind) {
     $('#dialArrow').parentElement.addEventListener('click', () => GEO.compass());
     $('#distS').addEventListener('click', () => GEO.compass());
     setInterval(() => { if (MODE === 'real' && $('#scr-pick').classList.contains('active')) LIVE.cards(); }, 1000);
+    $('#btAll').addEventListener('click', () => LIVE.pickCard(null, true));
   }
   scan();
 })();

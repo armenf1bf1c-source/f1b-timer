@@ -1,5 +1,5 @@
 // ============================================================================
-//  App_v2 - приложение F1B: выбор устройства + карта пульта.
+//  App_v3 - приложение F1B: выбор устройства + карта пульта.
 //  Два режима: НАСТОЯЩИЙ (Bluetooth к платам, GPS телефона - см. live.js)
 //  и ДЕМО (придуманный полёт, как в App_v1).
 // ============================================================================
@@ -361,7 +361,7 @@ let lastTick = performance.now();
 function tick() {
   const now = performance.now(), dtR = Math.min(0.3, (now - lastTick) / 1000); lastTick = now;
   if (!$('#scr-pult').classList.contains('active')) return;
-  if (MODE === 'real') { LIVE.render(); return; }
+  if (MODE === 'real') { LIVE.render(); hudFill(); return; }
   if (S.play) {
     const dts = dtR * S.speed;
     S.sim = Math.min(S.sim + dts, +$('#dRange').max);
@@ -369,7 +369,31 @@ function tick() {
     if (S.sim >= +$('#dRange').max) setPlay(false);
   }
   render();
+  hudFill();
 }
+// ---- полный экран 3D: всё важное мелким шрифтом поверх 3D
+const I_FULL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
+const I_SMALL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+function setFull(el, on, v) {
+  el.classList.toggle('full', on);
+  document.body.classList.toggle('full3d', on);
+  try {                                             // настоящий полный экран, где браузер умеет (на iPhone - нет)
+    if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+    if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  } catch (e) { /* пусто */ }
+  requestAnimationFrame(() => { v.resize(); v.update(true); if (v.curView) v.view(v.curView); });   // вид заново под новый размер
+}
+function hudFill() {
+  if (!$('#view3d').classList.contains('full')) return;
+  const tx = (id) => $(id).textContent, hx = (id) => $(id).innerHTML;
+  $('#hDot').style.background = $('#flDot').style.background;
+  $('#hState').textContent = tx('#flState'); $('#hTime').textContent = tx('#flTime'); $('#hDt').textContent = tx('#flDt');
+  const dir = (tx('#distS').match(/([СЮВЗ]{1,2} \d+°)/) || ['', ''])[1];
+  const it = (l, v, c) => `<div class="hud-i"><small>${l}</small><b class="num" ${c ? `style="color:${c}"` : ''}>${v}</b></div>`;
+  $('#hGrid').innerHTML = it('Высота', hx('#mAlt')) + it('Верт.', hx('#mVs'), $('#mVs').style.color) + it('До модели', tx('#dist') + '<small>' + tx('#distU') + '</small>') + it('Куда', dir || '—')
+    + it('От старта', hx('#mStart')) + it('Данные', hx('#mAge')) + it('LoRa', tx('#rLora').replace(' дБм', '<small>дБм</small>')) + it('Батареи', 'П ' + tx('#bPt') + ' · Т ' + tx('#bTt'));
+}
+
 function setPlay(on) { S.play = on; $('#dPlay').innerHTML = on ? I.pause : I.play; }
 function restartDemo() {
   S.sim = -6; S.me = ME0.slice(); S.walk = []; tracks.walk.line.setLatLngs([]);
@@ -467,8 +491,13 @@ function bind() {
   $('#pBack').addEventListener('click', () => { show('scr-pick'); scan(); });
   $('#tBack').addEventListener('click', () => { show('scr-pick'); scan(); });
 
+  $('#v3full').innerHTML = I_FULL; $('#hudX').innerHTML = I_SMALL;
+  $('#v3full').addEventListener('click', () => { setFull($('#view3d'), !$('#view3d').classList.contains('full'), V3); hudFill(); });
+  $('#hudX').addEventListener('click', () => setFull($('#view3d'), false, V3));
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) for (const [el, v] of [[$('#view3d'), V3], [$('#f3d'), typeof F3 !== 'undefined' && F3]]) if (el.classList.contains('full') && v) setFull(el, false, v); });
   $('#btn3d').addEventListener('click', async () => {
     const on = !$('#scr-pult').classList.contains('mode3d');
+    if (!on && $('#view3d').classList.contains('full')) setFull($('#view3d'), false, V3);
     $('#scr-pult').classList.toggle('mode3d', on);
     $('#btn3d').classList.toggle('on', on);
     $('#btn3d').textContent = on ? '2D' : '3D';

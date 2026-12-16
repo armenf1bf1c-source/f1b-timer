@@ -247,9 +247,11 @@ function make3D(o) {
     controls.target.copy(tgt); controls.update();
     setFollow(false);
     o.viewBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
+    V.curView = kind;                                             // помню вид - чтобы перестроить при смене размера
   };
   function setFollow(on) {
     follow = on;
+    if (on) V.curView = null;
     o.followBtn.classList.toggle('on', on);
     if (on) o.viewBtns.forEach((b) => b.classList.remove('on'));
   }
@@ -283,6 +285,7 @@ const V3 = make3D({
   el: $('#view3d'), msg: $('#v3msg'), labels: $('#v3labels'),
   pts: () => (MODE === 'real' ? LIVE.pts : FLIGHT.pts),
   cur: () => { if (MODE === 'real') { const n = LIVE.pts.length - 1; return { i: n, s: LIVE.pts[n] }; } const s = sampleAt(S.sim); return { i: s.i === undefined ? -1 : s.i, s }; },
-  me: () => S.me, dtT: DT_AT,
+  me: () => S.me,
+  get dtT() { return MODE === 'real' ? LIVE.dtT : DT_AT; },   // момент DT: в живом режиме - когда таймер сказал DT
   viewBtns: $$('#v3tools [data-v]'), followBtn: $('#v3follow'),
 });

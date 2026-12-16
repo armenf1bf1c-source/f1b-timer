@@ -34,8 +34,10 @@
       <button class="dev missing" id="devPult" data-kind="pult"></button>
     </div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
+    <button class="btn-link" id="btAll" style="display:block;margin:6px auto 0">Не видно платы? Показать все устройства</button>
     <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
     <div class="pick-foot"><button class="btn-link" id="modeBtn">Демо-режим</button></div>
+    <div class="bt-diag" id="btDiag"></div>
     <div class="spacer"></div>
   </section>
 
@@ -45,7 +47,13 @@
     <div id="view3d">
       <div id="v3labels"></div>
       <div class="v3msg" id="v3msg"></div>
+      <div class="hud" id="hud">
+        <div class="hud-row glass"><span class="dot" id="hDot"></span><b id="hState">—</b><span class="num hud-t" id="hTime">0:00</span><span id="hDt"></span>
+          <button class="hud-x" id="hudX" aria-label="Выйти из полного экрана"></button></div>
+        <div class="hud-grid glass" id="hGrid"></div>
+      </div>
       <div class="v3tools" id="v3tools">
+        <button class="fab sm" id="v3full" aria-label="Полный экран"></button>
         <button class="fab txt" data-v="tilt">Наклон</button>
         <button class="fab txt" data-v="top">Сверху</button>
         <button class="fab txt" id="v3follow">Следить</button>
@@ -259,7 +267,13 @@
     <div class="f3d" id="f3d">
       <div id="f3dLabels" class="v3labels"></div>
       <div class="v3msg" id="f3dMsg"></div>
+      <div class="hud" id="fHud">
+        <div class="hud-row glass"><button class="hud-play" id="fhPlay"></button><b class="num hud-t" id="fhTime">0:00</b><span id="fhTitle"></span>
+          <button class="hud-x" id="fHudX" aria-label="Выйти из полного экрана"></button></div>
+        <div class="hud-grid glass" id="fhGrid"></div>
+      </div>
       <div class="v3tools" id="f3dTools">
+        <button class="fab sm" id="f3dFull" aria-label="Полный экран"></button>
         <button class="fab txt" data-v="tilt">Наклон</button>
         <button class="fab txt" data-v="top">Сверху</button>
         <button class="fab txt" id="f3dFollow">Следить</button>
