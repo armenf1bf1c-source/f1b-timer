@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#0A0D12">
+<title>F1B Таймер</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ===================== 1. ВЫБОР УСТРОЙСТВА ===================== -->
+  <section id="scr-pick" class="screen active">
+    <div class="brand">
+      <div class="logo">F1B</div>
+      <div>
+        <div class="brand-t">Таймер F1B</div>
+        <div class="brand-s">Подключение по Bluetooth <span class="demo-tag">ДЕМО</span></div>
+      </div>
+    </div>
+    <div class="radar scan" id="radar">
+      <div class="r-base"></div><span></span><span></span><span></span>
+      <div class="radar-dot" id="radarIco"></div>
+    </div>
+    <div class="scan-label" id="scanLabel">Ищу устройства…</div>
+    <div class="dev-list">
+      <button class="dev missing" id="devTimer" data-kind="timer"></button>
+      <button class="dev missing" id="devPult" data-kind="pult"></button>
+    </div>
+    <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
+    <p class="hint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
+    <div class="spacer"></div>
+  </section>
+
+  <!-- ===================== 2. ПУЛЬТ: КАРТА ===================== -->
+  <section id="scr-pult" class="screen">
+    <div id="map"></div>
+    <div id="view3d">
+      <div id="v3labels"></div>
+      <div class="v3msg" id="v3msg"></div>
+      <div class="v3tools" id="v3tools">
+        <button class="fab txt" data-v="tilt">Наклон</button>
+        <button class="fab txt" data-v="top">Сверху</button>
+        <button class="fab txt" id="v3follow">Следить</button>
+      </div>
+      <div class="v3legend glass"><span><i style="background:#FFC928"></i>набор</span><span><i style="background:#34D399"></i>полёт</span><span><i style="background:#F87171"></i>DT</span></div>
+    </div>
+
+    <div class="top">
+      <div class="top-row">
+        <button class="fab sm" id="pBack" aria-label="Назад"></button>
+        <div class="devchip glass"><span class="dot ok" id="linkDot"></span><span>Пульт</span><span class="mono">FD54</span></div>
+        <div class="bats">
+          <div class="bat-chip glass"><small>П</small><span class="batt"><i id="bP"></i></span><span class="num" id="bPt">100%</span></div>
+          <div class="bat-chip glass"><small>Т</small><span class="batt"><i id="bT"></i></span><span class="num" id="bTt">84%</span></div>
+        </div>
+      </div>
+      <div class="flight glass">
+        <div class="fl-state"><span class="dot" id="flDot"></span><span id="flState">На земле</span></div>
+        <div class="fl-time num" id="flTime">0:00</div>
+        <div class="fl-dt num" id="flDt">DT 3:01</div>
+        <div class="fl-bar"><i id="flBar"></i></div>
+      </div>
+      <div class="netchip glass" id="netChip"></div>
+    </div>
+
+    <div class="side">
+      <button class="fab txt b3d" id="btn3d" aria-label="3D-вид">3D</button>
+      <button class="fab" id="btnLayers" aria-label="Слои карты"></button>
+      <button class="fab" id="btnOffline" aria-label="Карта без интернета"></button>
+    </div>
+
+    <div class="pop glass" id="popLayers">
+      <div class="pop-t">Карта</div>
+      <button class="lay" data-layer="sat"><span class="lay-th th-sat"></span><span>Спутник<small>снимки местности</small></span></button>
+      <button class="lay" data-layer="dark"><span class="lay-th th-dark"></span><span>Схема<small>тёмная, дороги</small></span></button>
+    </div>
+
+    <div class="sheet" id="sheet">
+      <div class="map-tools">
+        <button class="fab" id="btnMe" aria-label="Где я"></button>
+        <button class="fab" id="btnFit" aria-label="Показать всё"></button>
+        <button class="fab on" id="btnModel" aria-label="Следить за моделью"></button>
+      </div>
+      <div class="handle" id="handle"></div>
+      <div class="sh-main">
+        <div class="dist">
+          <div class="dist-l"><span class="dot" id="stDot"></span><span id="stText">Модель</span></div>
+          <div class="dist-v"><b class="num" id="dist">—</b><small id="distU">м</small></div>
+          <div class="dist-s" id="distS">до модели</div>
+        </div>
+        <div class="dial">
+          <svg viewBox="0 0 92 92">
+            <circle cx="46" cy="46" r="43" fill="#262D39"/>
+            <circle cx="46" cy="46" r="43" fill="none" stroke="#343D4C" stroke-width="1.5"/>
+            <g stroke="#4a5568" stroke-width="2" stroke-linecap="round">
+              <line x1="46" y1="7" x2="46" y2="12"/><line x1="85" y1="46" x2="80" y2="46"/><line x1="46" y1="85" x2="46" y2="80"/><line x1="7" y1="46" x2="12" y2="46"/>
+            </g>
+            <g id="dialArrow">
+              <path d="M46 14 L60 50 L46 43 L32 50 Z" fill="#FFC928"/>
+              <path d="M46 43 L60 50 L46 78 L32 50 Z" fill="#FFC928" opacity=".18"/>
+            </g>
+            <circle cx="46" cy="46" r="4" fill="#0A0D12"/>
+          </svg>
+          <div class="dial-cap">куда идти</div>
+        </div>
+      </div>
+      <div class="metrics">
+        <div class="m"><div class="m-l">Высота</div><div class="m-v num" id="mAlt">—</div></div>
+        <div class="m"><div class="m-l">Верт.</div><div class="m-v num" id="mVs">—</div></div>
+        <div class="m"><div class="m-l">От старта</div><div class="m-v num" id="mStart">—</div></div>
+        <div class="m"><div class="m-l">Данные</div><div class="m-v num" id="mAge">—</div></div>
+      </div>
+      <div class="more">
+        <div class="row"><span class="k">Модель</span><span class="v num mono" id="rCoord">—</span><button class="chipbtn" id="btnCopy">Копировать</button></div>
+        <div class="row"><span class="k">GPS модели</span><span class="v num" id="rGps">—</span></div>
+        <div class="row"><span class="k">Курс модели</span><span class="v num" id="rHdg">—</span></div>
+        <div class="row"><span class="k">Связь LoRa</span><span class="v num" id="rLora">—</span></div>
+        <div class="row"><span class="k">Навигатор</span><span class="v" style="color:var(--muted);font-weight:500;font-size:14px">маршрут к модели</span><button class="chipbtn acc" id="btnNav">Открыть</button></div>
+      </div>
+      <div class="demo" id="demoBar">
+        <div class="demo-top">
+          <button class="demo-play" id="dPlay" aria-label="Пуск"></button>
+          <span class="demo-tag">ДЕМО-ПОЛЁТ</span>
+          <div class="seg" id="dSpeed"><button data-s="1">×1</button><button data-s="5" class="on">×5</button><button data-s="20">×20</button></div>
+          <span class="demo-t num" id="dTime">0:00</span>
+        </div>
+        <input type="range" id="dRange" min="-6" max="260" step="0.5" value="-6">
+        <div class="phasebar" id="dPhases"></div>
+        <div class="demo-marks"><span>старт</span><span>полёт · DT · посадка · поиск</span></div>
+      </div>
+    </div>
+
+    <div class="modal" id="offModal">
+      <div class="modal-card">
+        <div class="handle"></div>
+        <h3>Карта без интернета</h3>
+        <p>Сохраню район вокруг центра карты в память телефона. На поле карта будет работать даже без связи.</p>
+        <div class="opt"><span>Радиус</span><div class="seg" id="oRad"><button data-v="1">1 км</button><button data-v="2" class="on">2 км</button><button data-v="3">3 км</button></div></div>
+        <div class="opt"><span>Детальность</span><div class="seg" id="oZoom"><button data-v="17" class="on">Обычная</button><button data-v="18">Высокая</button></div></div>
+        <div class="opt"><span>Слои</span><div class="seg" id="oLay"><button data-v="cur" class="on">Текущий</button><button data-v="all">Оба</button></div></div>
+        <div class="est">
+          <div class="m"><div class="m-l">Плиток</div><div class="m-v num" id="oCount">—</div></div>
+          <div class="m"><div class="m-l">Примерно</div><div class="m-v num" id="oSize">—</div></div>
+        </div>
+        <div class="prog" id="oProg"><i id="oBar"></i></div>
+        <div class="prog-t num" id="oText"></div>
+        <div class="btns"><button class="btn" id="oClose">Закрыть</button><button class="btn acc" id="oGo">Сохранить</button></div>
+        <div class="store"><span id="oStore">В памяти: —</span><button class="link" id="oClear">Очистить</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 3. ТАЙМЕР: ГЛАВНАЯ ===================== -->
+  <section id="scr-timer" class="screen page">
+    <div class="t-head">
+      <button class="fab sm" id="tBack" aria-label="Назад"></button>
+      <div class="devchip" style="background:var(--surf)"><span class="dot ok"></span><span>Таймер</span><span class="mono">1B10</span></div>
+      <span class="demo-tag" style="margin-left:auto">ДЕМО</span>
+    </div>
+    <div class="card t-status">
+      <svg class="t-ring" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="40" fill="none" stroke="#262D39" stroke-width="8"/>
+        <circle cx="48" cy="48" r="40" fill="none" stroke="#34D399" stroke-width="8" stroke-linecap="round" stroke-dasharray="211 252" transform="rotate(-90 48 48)"/>
+        <text x="48" y="54" text-anchor="middle" fill="#F2F4F7" font-family="Barlow Semi Condensed, Bahnschrift" font-weight="700" font-size="20">84%</text>
+      </svg>
+      <div>
+        <div class="t-big">Выключен</div>
+        <div class="t-sub" id="tSub">на земле · DT 3:01</div>
+        <div class="t-sub">GPS 3D · 7 спутников · 4,04 В</div>
+      </div>
+    </div>
+    <div class="menu" id="tMenu"></div>
+  </section>
+
+  <!-- ===================== 4. ПРОГРАММА ===================== -->
+  <section id="scr-prog" class="screen page">
+    <div class="t-head">
+      <button class="fab sm back-t" aria-label="Назад"></button>
+      <div class="h-t">Программа</div>
+      <button class="chipbtn" id="pModel" style="margin-left:auto"></button>
+    </div>
+    <div class="sync card" id="pSync"></div>
+    <div class="card tl-card">
+      <div class="sec-t">Полёт по времени <small>шкала сжата в начале</small></div>
+      <svg id="pTl" viewBox="0 0 340 92" class="tl"></svg>
+    </div>
+    <div class="sec-t pad">Команды</div>
+    <div class="list" id="pList"></div>
+    <div class="sec-t pad">Настройки таймера</div>
+    <div class="list" id="pSet"></div>
+    <p class="hint" style="text-align:left;margin:12px 4px 24px">Нажми на время, чтобы изменить. Углы серво для каждой команды — в разделе «Серво вживую». Команда с положением 0 выключена.</p>
+  </section>
+
+  <!-- ===================== 5. СЕРВО ВЖИВУЮ ===================== -->
+  <section id="scr-servo" class="screen page">
+    <div class="t-head">
+      <button class="fab sm back-t" aria-label="Назад"></button>
+      <div class="h-t">Серво</div>
+      <button class="live" id="sLive"><span class="dot"></span><span>Вживую</span></button>
+    </div>
+    <div class="warn">Тяни пальцем по шкале — серво двигается сразу и положение сохраняется. Только на земле.</div>
+    <div class="card gauge-card">
+      <svg id="sGauge" viewBox="0 0 320 285"></svg>
+      <div class="chips-st" id="sChips"></div>
+    </div>
+    <div class="card">
+      <div class="st-head" id="sStep"></div>
+      <input type="range" id="sRange" min="0" max="900" step="1" class="big-range">
+      <div class="steps">
+        <button data-d="-10">−1</button><button data-d="-1">−0,1</button>
+        <button data-d="1">+0,1</button><button data-d="10">+1</button>
+      </div>
+      <div class="row2"><button class="btn" id="sUndo">Вернуть</button><button class="btn acc" id="sPlay">▶ Проиграть программу</button></div>
+    </div>
+    <div class="card">
+      <div class="sec-t">Серво в полёте <small>нажми на точку — выбрать шаг</small></div>
+      <svg id="sProf" class="prof" viewBox="0 0 340 128"></svg>
+    </div>
+    <div class="sync card" id="sSync" style="margin:14px 0 24px"></div>
+  </section>
+
+  <!-- ===================== 6. ПОЛЁТЫ: СПИСОК ===================== -->
+  <section id="scr-flights" class="screen page">
+    <div class="t-head">
+      <button class="fab sm back-t" aria-label="Назад"></button>
+      <div class="h-t">Полёты</div>
+      <label class="chipbtn" style="margin-left:auto" for="fFile">Открыть CSV</label>
+      <input type="file" id="fFile" accept=".csv,text/csv" hidden>
+    </div>
+    <div class="card dl-card">
+      <div><div class="mi-t" id="fDlT">В таймере 1 новый полёт</div><div class="mi-s" id="fDlS">Записи 10 раз в секунду: GPS, барометр, компас, датчики</div></div>
+      <button class="btn acc" id="fDl" style="flex:none;padding:0 18px">Скачать</button>
+      <div class="prog" id="fProg" style="grid-column:1/-1;margin:4px 0 0"><i id="fBar"></i></div>
+    </div>
+    <div class="list" id="fList"></div>
+  </section>
+
+  <!-- ===================== 7. ПОЛЁТ: РАЗБОР ===================== -->
+  <section id="scr-flight" class="screen page">
+    <div class="t-head">
+      <button class="fab sm" id="fdBack" aria-label="Назад"></button>
+      <div><div class="h-t" id="fdTitle">Полёт</div><div class="h-s" id="fdDate"></div></div>
+      <button class="chipbtn" id="fdCsv" style="margin-left:auto">CSV</button>
+    </div>
+    <div class="f3d" id="f3d">
+      <div id="f3dLabels" class="v3labels"></div>
+      <div class="v3msg" id="f3dMsg"></div>
+      <div class="v3tools" id="f3dTools">
+        <button class="fab txt" data-v="tilt">Наклон</button>
+        <button class="fab txt" data-v="top">Сверху</button>
+        <button class="fab txt" id="f3dFollow">Следить</button>
+      </div>
+    </div>
+    <div class="play card">
+      <button class="demo-play" id="fpPlay"></button>
+      <input type="range" id="fpRange" min="0" max="100" step="0.1" value="0">
+      <span class="num fp-t" id="fpTime">0:00</span>
+      <div class="seg" id="fpSpeed"><button data-s="1">×1</button><button data-s="5" class="on">×5</button><button data-s="20">×20</button></div>
+    </div>
+    <div class="now" id="fNow"></div>
+    <div class="sec-t pad">Итоги полёта</div>
+    <div class="sum" id="fSum"></div>
+    <div class="sec-t pad">Графики <small>веди пальцем по графику</small></div>
+    <div id="fCharts"></div>
+    <div class="sec-t pad">Заметки</div>
+    <textarea class="notes" id="fNotes" placeholder="Погода, ветер, что меняли в модели…"></textarea>
+    <div style="height:24px"></div>
+  </section>
+
+  <!-- окно правки времени команды -->
+  <div class="modal" id="tEdit">
+    <div class="modal-card">
+      <div class="handle"></div>
+      <h3 id="teTitle">Команда</h3>
+      <p id="teSub"></p>
+      <div class="te-box"><input id="teIn" inputmode="decimal" autocomplete="off"><span id="teUnit">с</span></div>
+      <div class="steps" id="teSteps"></div>
+      <div class="te-warn" id="teWarn"></div>
+      <div class="btns"><button class="btn" id="teNo">Отмена</button><button class="btn acc" id="teOk">Готово</button></div>
+    </div>
+  </div>
+  <!-- окно моделей (программы в памяти телефона) -->
+  <div class="modal" id="mWin">
+    <div class="modal-card">
+      <div class="handle"></div>
+      <h3>Модели</h3>
+      <p>Программа каждой модели хранится в телефоне. Открой нужную и отправь в таймер.</p>
+      <div class="list" id="mList"></div>
+      <div class="te-box small"><input id="mName" maxlength="8" placeholder="Имя (до 8 букв)"><button class="chipbtn acc" id="mSave">Сохранить</button></div>
+      <div class="btns"><button class="btn" id="mClose">Закрыть</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="connecting">
+    <div class="conn"><div class="conn-ico" id="connIco"></div><div class="conn-t" id="connT">Подключаюсь…</div><div class="conn-s" id="connS"></div></div>
+  </div>
+  <div id="toast"></div>
+</div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="app.js"></script>
+<script src="view3d.js"></script>
+<script src="timer.js"></script>
+</body>
+</html>
