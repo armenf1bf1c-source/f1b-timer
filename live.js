@@ -47,6 +47,7 @@ class Link {
 
   // взять выбранную в списке плату и подключиться
   async attach(dev) {
+    this.progAsked = false;                          // новое подключение - снова спросить программу
     if (this.dev !== dev) { this.dev = dev; dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) this.lost(); }); }
     this.lastName = dev.name || this.lastName; localStorage.setItem('f1b.name.' + this.kind, this.lastName);
     this.want = true;
@@ -100,6 +101,7 @@ class Link {
     return this.op(() => (c.writeValueWithoutResponse ? c.writeValueWithoutResponse(b).catch(() => c.writeValue(b)) : c.writeValue(b)));
   }
   lost() {
+    this.progAsked = false;
     if (this.state === 'off') return;
     this.set('lost');
     if (this.want) this.retry();
@@ -272,6 +274,7 @@ const LIVE = {
     if ($('#scr-timer').classList.contains('active')) this.renderTimer();
   },
   onData(k, j) {
+    if (k === 'timer' && !this.L.timer.progAsked) { this.L.timer.progAsked = true; setTimeout(() => this.progRead().catch(() => {}), 300); }
     if ($('#scr-pick').classList.contains('active')) this.card(k);
     if (k === 'timer' && $('#scr-timer').classList.contains('active')) this.renderTimer();
     if (this.src().kind === k) this.trackPoint(j);
@@ -501,6 +504,25 @@ const LIVE = {
     else if (r === 'srv no') { if (!v.no) toast('Таймер не на земле — серво двигает только программа'); v.no = true; v.on = false; }
     if (typeof servoWarn === 'function') servoWarn();
   },
+  // ---- ПРОГРАММА: текст для таймера и обратно (формат - progToText в Timer_v10/timer.ino)
+  //   "t1..t9;u1..u9;on;sound,rb,blinker"
+  progText(P) {
+    const S = P.steps, on = S.reduce((m, s, i) => m | (s.on || i === 0 || i === LAST ? 1 << i : 0), 0);
+    return S.map((s) => Math.round(s.t)).join(',') + ';' + S.map((s) => Math.round(s.u)).join(',') + ';' + on + ';' + [P.sound, P.rb, P.blinker].map((x) => (x ? 1 : 0)).join(',');
+  },
+  progParse(r) {
+    if (!r.startsWith('p ')) throw new Error('ответ «' + r + '» — нужна прошивка Timer_v10');
+    const g = r.slice(2).split(';'), t = g[0].split(',').map(Number), u = g[1].split(',').map(Number), on = +g[2], f = (g[3] || '1,0,0').split(',').map(Number);
+    if (t.length !== 9 || u.length !== 9) throw new Error('непонятная программа');
+    return { steps: t.map((x, i) => ({ t: x, u: u[i], on: i === 0 || i === LAST || !!(on >> i & 1) })), sound: !!f[0], rb: !!f[1], blinker: !!f[2] };
+  },
+  async progRead() {                                         // прочитать из таймера; INTIMER - что в таймере
+    const { r } = await this.L.timer.send('pget');
+    const p = this.progParse(r);
+    INTIMER = { ...clone(PROG), ...p }; save('f1b.intimer2', INTIMER);
+    renderSync();
+    return p;
+  },
   async cmd(c, ok) {
     const l = this.L.timer;
     if (l.state !== 'on') { toast('Таймер не подключён'); return; }
@@ -543,6 +565,8 @@ function mockDevice(kind) {
           if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (!window.mockGround) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
           return;
         }
+        if (cmd === 'pget') { rep('p ' + (window.mockProg || '20,450,3400,3500,4000,5000,6000,9000,18100;220,370,520,670,600,600,600,600,820;271;1,0,0')); return; }
+        if (cmd.startsWith('pset ')) { window.mockProg = cmd.slice(5); rep(window.mockGround === false ? 'pset no: таймер не на земле' : 'pset ok'); return; }
         rep(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown');
       };
       c.writeValueWithoutResponse = c.writeValue;
@@ -576,7 +600,6 @@ function mockDevice(kind) {
   $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
   if (MODE === 'real') {
     // таймер: пункт "Карта", пометка "демо" у разделов, которых ещё нет в прошивке
-    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-prog') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
     $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
     const m = document.createElement('button');
     m.className = 'card mi';

@@ -34,7 +34,8 @@ function fmtT(cs, dt) {
 }
 const unitT = (cs, dt) => (dt || cs >= 6000 ? 'мин' : 'с');
 const fmtU = (u) => (u / 10).toFixed(1).replace('.', ',');
-const noName = (p) => JSON.stringify({ ...p, name: '' });
+// сравниваю только то, что хранит таймер: шаги, звук, Ringing-Blinking, блинкер
+const noName = (p) => JSON.stringify({ steps: p.steps, sound: !!p.sound, rb: !!p.rb, blinker: !!p.blinker });
 const dirty = () => noName(PROG) !== noName(INTIMER);
 function persist() { save('f1b.prog2', PROG); renderSync(); }
 
@@ -84,7 +85,25 @@ function renderSync() {
   for (const id of ['#pSync', '#sSync']) $(id).innerHTML = syncHtml();
   $('#pModel').innerHTML = `${PROG.name} <span style="opacity:.6">▾</span>`;
 }
-function syncAct(act) {
+async function syncAct(act) {
+  if (typeof MODE !== 'undefined' && MODE === 'real') {        // настоящий таймер по Bluetooth (Timer_v10)
+    const l = LIVE.L.timer;
+    if (l.state !== 'on') { toast('Сначала подключи таймер'); return; }
+    if (act === 'send' && Object.keys(progIssues()).length) { toast('Сначала поправь время шагов'); return; }
+    try {
+      if (act === 'read') {
+        const p = await LIVE.progRead();
+        PROG = { ...PROG, ...p }; persist(); renderProg(); renderServo();
+        toast('Программа прочитана из таймера ✓');
+      } else {
+        toast('Отправляю в таймер…');
+        const { r } = await l.send('pset ' + LIVE.progText(PROG));
+        if (r === 'pset ok') { INTIMER = clone(PROG); save('f1b.intimer2', INTIMER); renderSync(); toast('В таймере ✓ — таймер пискнул'); }
+        else toast(r.startsWith('pset no') ? 'Таймер не принял: ' + r.replace(/^pset no:?\s*/, '') : 'Таймер ответил: ' + r);
+      }
+    } catch (e) { toast((act === 'read' ? 'Не прочитал: ' : 'Не отправил: ') + e.message); }
+    return;
+  }
   if (act === 'read') {
     PROG = { ...clone(INTIMER), name: PROG.name }; persist(); renderProg(); renderServo();
     toast('Программа прочитана из таймера');
