@@ -22,7 +22,7 @@ const F1B_UUID = {
   cmd: 'f1b10002-7a6d-4f1b-9e3a-2c5d8e1f0a01',
   reply: 'f1b10003-7a6d-4f1b-9e3a-2c5d8e1f0a01',
 };
-const MOCK = /[?&]mock=1/.test(location.search);
+const MOCK = /[?&]mock=(1|nogps)/.test(location.search);
 // Bluefy может подключить Bluetooth к странице чуть позже загрузки - поэтому проверяю каждый раз, а не один раз
 const hasBt = () => MOCK || !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 let MODE = localStorage.getItem('f1b.mode') || 'real';
@@ -156,7 +156,7 @@ const GEO = {
       if (p.coords.heading != null && !isNaN(p.coords.heading) && p.coords.speed > 0.8) this.gpsHdg = p.coords.heading;
       S.me = this.pos;
       if (first) LIVE.firstFix();
-    }, (e) => { this.err = e.code === 1 ? 'GPS не разрешён' : 'GPS: ' + e.message; },
+    }, (e) => { this.err = e.code === 1 ? 'denied' : e.code === 3 ? (this.pos ? '' : 'wait') : 'GPS: ' + e.message; },
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
   },
   // компас: на iPhone нужно разрешение, и только по нажатию
@@ -293,7 +293,7 @@ const LIVE = {
     const st = j.st ?? -1;
     if (st >= 0 && st <= 3 && this.lastSt >= 4) this.clearTrack();   // новый полёт - старый трек убрать
     const gps = j.lat && j.lon && j.fix >= 2;               // fix: 0 нет, 2 - 2D, 3 - 3D
-    if (gps) this.model = [j.lat, j.lon];
+    if (gps) { this.model = [j.lat, j.lon]; this.modelAt = Date.now(); }
     if (gps && st === 4 && this.lastSt !== 4 && !this.start) this.start = this.model.slice();
     if (gps && st === 5 && this.lastSt !== 5) this.dtLL = this.model.slice();
     this.lastSt = st;
@@ -331,6 +331,25 @@ const LIVE = {
       if (c) map.setView(c, 17); else map.setView(ARMENIA, 8);
       setFollow(true);
     }
+  },
+  // Плашка на карте: почему не видно модель или меня (простыми словами)
+  gpsWhy(lk, j, pj, timerHeard, me, m) {
+    const L = [];
+    const sat = j.sat || 0, fixNow = j.lat && j.lon && j.fix >= 2;
+    if (lk.fresh && lk.kind === 'pult' && !pj.lora) L.push(['bad', 'Пульт не слышит таймер по радио — включи таймер, поднеси ближе.']);
+    else if (lk.fresh && timerHeard && !fixNow) {
+      const ago = m && this.modelAt ? Math.round((Date.now() - this.modelAt) / 1000) : null;
+      L.push(['warn', `<b>Модель:</b> GPS таймера ищет спутники — сейчас ${sat} ${plural(sat, 'спутник', 'спутника', 'спутников')}, места ещё нет. `
+        + (ago != null ? `Показываю, где модель была ${fmtAgo(ago)} назад.` : 'Нужно 4–6 спутников: вынеси таймер на улицу, антенной к небу, и подожди 1–2 минуты.')]);
+    }
+    if (!me) {
+      if (GEO.err === 'denied') L.push(['bad', '<b>Телефон:</b> Bluefy не разрешено место. Настройки iPhone → Конфиденциальность → Службы геолокации → Bluefy → «При использовании», и точное место — вкл. Потом обнови страницу.']);
+      else L.push(['warn', '<b>Телефон:</b> жду GPS телефона… ' + (GEO.err && GEO.err !== 'wait' ? GEO.err : 'Если долго — проверь, что Bluefy разрешено место.')]);
+    }
+    const t = L.map(([c, x]) => `<div class="gw-${c}">${x}</div>`).join('');
+    const el = $('#gpsWhy');
+    if (el.innerHTML !== t) el.innerHTML = t;
+    el.classList.toggle('show', !!t);
   },
   firstFix() {                                              // первая точка GPS телефона - показать себя
     if (this.mapReady && !this.model) map.setView(GEO.pos, 17);
@@ -394,7 +413,7 @@ const LIVE = {
     const [dv, du] = d != null ? fmtDist(d) : ['—', ''];
     $('#dist').textContent = dv; $('#distU').textContent = du;
     const h = GEO.heading(), near = d != null && d < 15;
-    $('#distS').innerHTML = !m ? 'у модели нет GPS' : !me ? (GEO.err || 'жду GPS телефона…')
+    $('#distS').innerHTML = !m ? 'у модели ещё нет места по GPS' : !me ? (GEO.err === 'denied' ? 'телефону не разрешён GPS' : 'жду GPS телефона…')
       : near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>'
       : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>` + (h == null ? ' · <u>компас: нажми на стрелку</u>' : '');
     $('#dist').style.color = near ? 'var(--ok)' : '';
@@ -411,6 +430,7 @@ const LIVE = {
     $('#rHdg').textContent = j.hdg != null ? `${Math.round(j.hdg)}°` : '—';
     $('#rLora').textContent = j.lora ? `${j.rssi} дБм` : lk.kind === 'timer' ? 'пульт не слышно' : 'нет связи';
 
+    this.gpsWhy(lk, j, pj, timerHeard, me, m);
     if (V3.on) V3.update();
 
     // следить: модель в середине (если её нет - я)
@@ -496,6 +516,8 @@ const LIVE = {
 // ============================================================================
 window.LIVE = LIVE;                                    // наружу - для app.js и view3d.js
 
+function fmtAgo(s) { return s < 60 ? s + ' с' : s < 3600 ? Math.round(s / 60) + ' мин' : Math.round(s / 3600) + ' ч'; }
+
 function mockDevice(kind) {
   const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); };
   const fire = (n, e) => (ev[n] || []).forEach((f) => f(e));
@@ -504,6 +526,7 @@ function mockDevice(kind) {
     const t = (Date.now() - t0) / 1000 * 5 - 15, s = sampleAt(t);
     const st = t < 0 ? 3 : s.phase === 'climb' || s.phase === 'glide' ? 4 : s.phase === 'dt' ? 5 : 6;
     const base = { dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
+    if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
       lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), ...(kind === 'pult' ? { age: 0.4 } : {}) });
   };
