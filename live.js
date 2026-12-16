@@ -60,7 +60,11 @@ class Link {
     this.cCmd = await svc.getCharacteristic(F1B_UUID.cmd);
     this.cRep = await svc.getCharacteristic(F1B_UUID.reply);
     this.cStat.addEventListener('characteristicvaluechanged', (e) => this.onStat(e.target.value));
-    this.cRep.addEventListener('characteristicvaluechanged', (e) => { if (this.wait) this.wait(dec.decode(e.target.value)); });
+    this.cRep.addEventListener('characteristicvaluechanged', (e) => {
+      const r = dec.decode(e.target.value);
+      if (r.startsWith('srv ')) LIVE.onSrv(this.kind, r);           // серво - свои ответы
+      else if (this.wait) this.wait(r);
+    });
     await this.cStat.startNotifications();
     await this.cRep.startNotifications();
     this.set('on');
@@ -88,6 +92,12 @@ class Link {
       this.wait = (r) => { clearTimeout(to); this.wait = null; res({ r, ms: Math.round(performance.now() - t0) }); };
       this.op(() => this.cCmd.writeValue(enc.encode(cmd))).catch((e) => { clearTimeout(to); this.wait = null; rej(e); });
     });
+  }
+  // быстрая команда без ответа (серво вживую). Если браузер не умеет - обычная запись.
+  fast(cmd) {
+    if (this.state !== 'on' || !this.cCmd) return Promise.reject(new Error('не подключён'));
+    const b = enc.encode(cmd), c = this.cCmd;
+    return this.op(() => (c.writeValueWithoutResponse ? c.writeValueWithoutResponse(b).catch(() => c.writeValue(b)) : c.writeValue(b)));
   }
   lost() {
     if (this.state === 'off') return;
@@ -447,6 +457,30 @@ const LIVE = {
       : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos ?? '—'}`;
     $('#tGps').textContent = `GPS ${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} спутн. · ` + (j.lora ? `пульт ${j.rssi} дБм` : 'пульт не слышно');
   },
+  // ---- СЕРВО ВЖИВУЮ: экран "Серво" -> таймер ("srv N", только на земле - решает таймер)
+  srv: { want: -1, sent: -1, busy: false, at: 0, on: false, no: false },
+  servoTo(u) {
+    const v = this.srv, l = this.L.timer;
+    if (l.state !== 'on') { v.on = false; return; }
+    v.want = Math.max(0, Math.min(900, Math.round(u)));
+    if (v.busy) return;
+    if (v.want === v.sent && performance.now() - v.at < 1500) return;   // раз в 1.5 с - "я тут" (иначе таймер через 4 с вернёт серво)
+    v.busy = true; v.sent = v.want; v.at = performance.now();
+    l.fast('srv ' + v.sent).catch(() => { v.sent = -1; }).finally(() => { v.busy = false; });
+  },
+  servoEnd() {
+    const v = this.srv;
+    if (v.sent < 0) return;
+    v.sent = -1; v.want = -1; v.on = false; v.no = false;
+    if (this.L.timer.state === 'on') this.L.timer.fast('srv end').catch(() => {});
+  },
+  onSrv(kind, r) {
+    const v = this.srv;
+    if (r === 'srv on') { v.on = true; v.no = false; }
+    else if (r === 'srv end') v.on = false;
+    else if (r === 'srv no') { if (!v.no) toast('Таймер не на земле — серво двигает только программа'); v.no = true; v.on = false; }
+    if (typeof servoWarn === 'function') servoWarn();
+  },
   async cmd(c, ok) {
     const l = this.L.timer;
     if (l.state !== 'on') { toast('Таймер не подключён'); return; }
@@ -476,7 +510,20 @@ function mockDevice(kind) {
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
     const c = { addEventListener: (n, f) => on(u + n, f), startNotifications: async () => c, readValue: async () => dv(u === F1B_UUID.stat ? json() : '') };
-    if (u === F1B_UUID.cmd) c.writeValue = async (b) => { const cmd = dec.decode(b); setTimeout(() => fire(F1B_UUID.reply + 'characteristicvaluechanged', { target: { value: dv(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown') } }), 40); };
+    if (u === F1B_UUID.cmd) {
+      let srvOn = false;
+      const rep = (r) => setTimeout(() => fire(F1B_UUID.reply + 'characteristicvaluechanged', { target: { value: dv(r) } }), 40);
+      c.writeValue = async (b) => {
+        const cmd = dec.decode(b);
+        if (cmd.startsWith('srv ')) {                    // как в Timer_v9: только на земле (для проверки - window.mockGround)
+          window.mockSrv = cmd;
+          if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (!window.mockGround) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
+          return;
+        }
+        rep(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown');
+      };
+      c.writeValueWithoutResponse = c.writeValue;
+    }
     return c;
   };
   const dev = {
@@ -506,7 +553,7 @@ function mockDevice(kind) {
   $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
   if (MODE === 'real') {
     // таймер: пункт "Карта", пометка "демо" у разделов, которых ещё нет в прошивке
-    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go !== 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
+    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-prog') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
     $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
     const m = document.createElement('button');
     m.className = 'card mi';

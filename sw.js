@@ -4,7 +4,7 @@
 // ВАЖНО для iPhone: запрос страницы (navigate) нельзя передавать в fetch() с настройками -
 // Safari/Bluefy на этом падали, и показывалась старая страница из памяти. Поэтому
 // здесь запросы делаются заново по адресу (строкой).
-const BUILD = 5;
+const BUILD = 6;
 const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-b' + BUILD;
 const TILE_HOSTS = ['server.arcgisonline.com'];
 

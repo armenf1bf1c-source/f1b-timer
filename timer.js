@@ -1,5 +1,6 @@
 // ============================================================================
 //  timer.js - раздел "Таймер": Программа, Серво вживую, Полёты.
+//  Серво: в настоящем режиме двигает серво таймера по Bluetooth (Timer_v9, только на земле).
 //  Пока ДЕМО: "таймер" живёт в памяти телефона. Когда подключим Bluetooth,
 //  чтение/отправка и движение серво пойдут в настоящий таймер.
 //  Программа = 9 шагов:
@@ -376,13 +377,29 @@ function playStep(now) {
   const x = SV.pfX(t), h = $('#pfHead');
   h.setAttribute('x1', x); h.setAttribute('x2', x); h.setAttribute('opacity', 1);
 }
-// серво едет к цели со своей скоростью (демо; в таймере - команда по Bluetooth)
-let svLast = performance.now();
+// подпись над шкалой: что сейчас с настоящим серво
+const svLink = () => typeof MODE !== 'undefined' && MODE === 'real' && LIVE.L.timer.state === 'on';
+function servoWarn() {
+  const w = $('#sWarn');
+  if (!w) return;
+  let t, c = '';
+  if (typeof MODE === 'undefined' || MODE !== 'real') t = 'Тяни пальцем по шкале — серво двигается сразу и положение сохраняется. Только на земле.';
+  else if (!svLink()) { t = 'Таймер не подключён — серво двигается только на экране. Подключи таймер в начале.'; c = 'var(--warn)'; }
+  else if (!SV.live) t = '«Вживую» выключено — серво на таймере стоит, меняются только цифры.';
+  else if (LIVE.srv.no) { t = 'Таймер не на земле (взведён или в полёте) — серво двигает только программа. FAI.'; c = 'var(--warn)'; }
+  else if (LIVE.srv.on) { t = '● Серво на таймере двигается вживую. Только на земле.'; c = '#34D399'; }
+  else t = 'Связываюсь с серво таймера…';
+  if (w.textContent !== t) { w.textContent = t; w.style.color = c; }
+}
+// серво на экране едет к цели со своей скоростью; настоящее серво таймера - команда "srv N" по Bluetooth
+let svLast = performance.now(), svWarnAt = 0;
 (function servoLoop(now) {
   requestAnimationFrame(servoLoop);
   const dt = Math.min(0.05, (now - svLast) / 1000); svLast = now;
-  if (!$('#scr-servo').classList.contains('active')) return;
+  if (!$('#scr-servo').classList.contains('active')) { if (typeof LIVE !== 'undefined') LIVE.servoEnd(); return; }
   if (SV.play) playStep(now);
+  if (svLink()) { if (SV.live) LIVE.servoTo(svTarget()); else LIVE.servoEnd(); }
+  if (now - svWarnAt > 300) { svWarnAt = now; servoWarn(); }
   if (SV.live) {
     const d = svTarget() - SV.cur;
     SV.cur = Math.abs(d) < 1 ? svTarget() : SV.cur + Math.sign(d) * Math.min(Math.abs(d), 1600 * dt);
