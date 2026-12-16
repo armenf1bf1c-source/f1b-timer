@@ -9,9 +9,14 @@
 //    по данным самого таймера.
 //  FAI: телефон серво НЕ двигает и в полёт ничего не шлёт - только читает.
 //  Для проверки на компьютере без Bluetooth: адрес с ?mock=1 (придуманные платы).
+//  ВАЖНО: весь файл внутри (function(){ ... })() - его имена не видны снаружи.
+//  Bluefy сам кладёт в страницу переменную UUID; моя const UUID с тем же именем
+//  ломала на iPhone весь файл ("Can't create duplicate variable: 'UUID'").
+//  Наружу отдаю только LIVE и MODE (их читают app.js и view3d.js).
 // ============================================================================
+(function () {
 'use strict';
-const UUID = {
+const F1B_UUID = {
   svc: 'f1b10000-7a6d-4f1b-9e3a-2c5d8e1f0a01',
   stat: 'f1b10001-7a6d-4f1b-9e3a-2c5d8e1f0a01',
   cmd: 'f1b10002-7a6d-4f1b-9e3a-2c5d8e1f0a01',
@@ -21,6 +26,7 @@ const MOCK = /[?&]mock=1/.test(location.search);
 // Bluefy может подключить Bluetooth к странице чуть позже загрузки - поэтому проверяю каждый раз, а не один раз
 const hasBt = () => MOCK || !!(navigator.bluetooth && navigator.bluetooth.requestDevice);
 let MODE = localStorage.getItem('f1b.mode') || 'real';
+Object.defineProperty(window, 'MODE', { get: () => MODE, configurable: true });   // читать снаружи
 const ARMENIA = [40.2, 44.85];                          // пока нет GPS телефона - вся Армения
 const ST_NAME = ['Выключен', 'Готов', 'Программа', 'Взведён', 'Полёт', 'DT', 'Села'];   // TState в Timer_v8
 const enc = new TextEncoder(), dec = new TextDecoder();
@@ -49,10 +55,10 @@ class Link {
   async open() {
     this.set('connecting');
     const srv = await this.dev.gatt.connect();
-    const svc = await srv.getPrimaryService(UUID.svc);
-    this.cStat = await svc.getCharacteristic(UUID.stat);
-    this.cCmd = await svc.getCharacteristic(UUID.cmd);
-    this.cRep = await svc.getCharacteristic(UUID.reply);
+    const svc = await srv.getPrimaryService(F1B_UUID.svc);
+    this.cStat = await svc.getCharacteristic(F1B_UUID.stat);
+    this.cCmd = await svc.getCharacteristic(F1B_UUID.cmd);
+    this.cRep = await svc.getCharacteristic(F1B_UUID.reply);
     this.cStat.addEventListener('characteristicvaluechanged', (e) => this.onStat(e.target.value));
     this.cRep.addEventListener('characteristicvaluechanged', (e) => { if (this.wait) this.wait(dec.decode(e.target.value)); });
     await this.cStat.startNotifications();
@@ -107,8 +113,8 @@ class Link {
 // all = true: показать вообще все устройства вокруг (если плат в списке не видно).
 function btRequest(kind, all) {
   if (MOCK) return Promise.resolve(mockDevice(kind || 'pult'));
-  const opt = all ? { acceptAllDevices: true, optionalServices: [UUID.svc] }
-    : { filters: kind ? [{ namePrefix: KIND[kind].pre }, { services: [UUID.svc] }] : [{ namePrefix: 'F1B-' }, { services: [UUID.svc] }], optionalServices: [UUID.svc] };
+  const opt = all ? { acceptAllDevices: true, optionalServices: [F1B_UUID.svc] }
+    : { filters: kind ? [{ namePrefix: KIND[kind].pre }, { services: [F1B_UUID.svc] }] : [{ namePrefix: 'F1B-' }, { services: [F1B_UUID.svc] }], optionalServices: [F1B_UUID.svc] };
   return navigator.bluetooth.requestDevice(opt);
 }
 // таймер это или пульт: по имени, а если имени нет - спросить у самой платы (поле dev в STATUS)
@@ -118,9 +124,9 @@ async function btKind(dev, wanted) {
   if (n.startsWith('F1B-Pult')) return 'pult';
   const srv = await dev.gatt.connect();
   let svc;
-  try { svc = await srv.getPrimaryService(UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw new Error('это не таймер и не пульт F1B'); }
+  try { svc = await srv.getPrimaryService(F1B_UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw new Error('это не таймер и не пульт F1B'); }
   try {
-    const j = JSON.parse(dec.decode(await (await svc.getCharacteristic(UUID.stat)).readValue()));
+    const j = JSON.parse(dec.decode(await (await svc.getCharacteristic(F1B_UUID.stat)).readValue()));
     return j.dev === 'T' ? 'timer' : j.dev === 'P' ? 'pult' : wanted || 'pult';
   } catch (e) { return wanted || 'pult'; }
 }
@@ -454,6 +460,8 @@ const LIVE = {
 //  ПРИДУМАННЫЕ ПЛАТЫ ДЛЯ ПРОВЕРКИ НА КОМПЬЮТЕРЕ (?mock=1)
 //  Строки JSON как у настоящих плат; уведомление режется до 182 байт, как на iPhone.
 // ============================================================================
+window.LIVE = LIVE;                                    // наружу - для app.js и view3d.js
+
 function mockDevice(kind) {
   const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); };
   const fire = (n, e) => (ev[n] || []).forEach((f) => f(e));
@@ -467,8 +475,8 @@ function mockDevice(kind) {
   };
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
-    const c = { addEventListener: (n, f) => on(u + n, f), startNotifications: async () => c, readValue: async () => dv(u === UUID.stat ? json() : '') };
-    if (u === UUID.cmd) c.writeValue = async (b) => { const cmd = dec.decode(b); setTimeout(() => fire(UUID.reply + 'characteristicvaluechanged', { target: { value: dv(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown') } }), 40); };
+    const c = { addEventListener: (n, f) => on(u + n, f), startNotifications: async () => c, readValue: async () => dv(u === F1B_UUID.stat ? json() : '') };
+    if (u === F1B_UUID.cmd) c.writeValue = async (b) => { const cmd = dec.decode(b); setTimeout(() => fire(F1B_UUID.reply + 'characteristicvaluechanged', { target: { value: dv(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown') } }), 40); };
     return c;
   };
   const dev = {
@@ -479,7 +487,7 @@ function mockDevice(kind) {
         await new Promise((r) => setTimeout(r, 500));
         dev.gatt.connected = true;
         clearInterval(dev.tm);
-        dev.tm = setInterval(() => fire(UUID.stat + 'characteristicvaluechanged', { target: { value: dv(json().slice(0, 182)) } }), 500);
+        dev.tm = setInterval(() => fire(F1B_UUID.stat + 'characteristicvaluechanged', { target: { value: dv(json().slice(0, 182)) } }), 500);
         return { getPrimaryService: async () => ({ getCharacteristic: async (u) => ch(u) }) };
       },
       disconnect: () => { dev.gatt.connected = false; clearInterval(dev.tm); fire('gattserverdisconnected'); },
@@ -513,4 +521,5 @@ function mockDevice(kind) {
     $('#btAll').addEventListener('click', () => LIVE.pickCard(null, true));
   }
   scan();
+})();
 })();
