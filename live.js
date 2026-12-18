@@ -91,7 +91,7 @@ class Link {
       return;
     }
     if (j.id && ID_RE.test(j.id) && !IDS.list(this.kind).includes(j.id)) { IDS.add(j.id); LIVE.idsRender(); }   // запомнить номер
-    if (j.id) this.idNow = j.id;
+    if (j.id) { this.idNow = j.id; if (KNOWN[j.id] !== this.dev) knownRemember(this.dev, j.id); }   // в следующий раз - без списка
     this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j);
   }
   op(f) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }   // по одной операции за раз
@@ -135,6 +135,8 @@ class Link {
 // ---- НОМЕРА МОИХ УСТРОЙСТВ (App_v9). Номер "0T000" / "0P000" пришит в плате (ident.ino),
 //      Bluetooth-имя платы - F1B-<номер>. Телефон ищет только платы с моими номерами.
 const ID_RE = /^\d[TP]\d{3}$/;
+// номер -> код сервиса платы: f1b1d000-7a6d-4f1b-9e3a-<буквы номера в hex>00 (как в bt.ino)
+function idUuid(id) { return 'f1b1d000-7a6d-4f1b-9e3a-' + [...id].map((c) => c.charCodeAt(0).toString(16).padStart(2, '0')).join('') + '00'; }
 function idNorm(x) {                                         // русские Т/Р -> латинские, большие буквы
   return String(x || '').trim().toUpperCase().replace(/Т/g, 'T').replace(/Р/g, 'P').replace(/О/g, '0');
 }
@@ -151,12 +153,29 @@ const IDS = {
 
 // Список телефона. В списке - платы с именем F1B-... ИЛИ с сервисом F1B.
 // all = true: показать вообще все устройства вокруг (если плат в списке не видно).
+// ---- ЗНАКОМЫЕ ПЛАТЫ: после первого подключения телефон соединяется сам, без списка.
+//      KNOWN[номер] = устройство; связь "устройство телефона -> номер" хранится в телефоне.
+const KNOWN = {};
+function knownRemember(dev, id) {
+  if (!dev || !id) return;
+  KNOWN[id] = dev;
+  if (dev.id) localStorage.setItem('f1b.devid.' + dev.id, id);
+}
+function knownLoad() {                       // устройства, которые этот сайт уже видел (если браузер умеет)
+  if (MOCK || !hasBt() || !navigator.bluetooth.getDevices) return;
+  navigator.bluetooth.getDevices().then((list) => {
+    for (const d of list) { const id = localStorage.getItem('f1b.devid.' + d.id); if (id && !KNOWN[id]) KNOWN[id] = d; }
+  }).catch(() => {});
+}
 function btRequest(kind, all) {
   const id = kind && !all ? IDS.sel(kind) : '';
   if (MOCK) return Promise.resolve(mockDevice(kind || 'pult', id));
-  // по номеру - в списке телефона только моя плата F1B-0T000
-  const opt = all ? { acceptAllDevices: true, optionalServices: [F1B_UUID.svc] }
-    : { filters: [{ name: 'F1B-' + id }], optionalServices: [F1B_UUID.svc] };
+  if (id && KNOWN[id]) return Promise.resolve(KNOWN[id]);   // знакомая плата - сразу соединяться, без списка
+  // по номеру - в списке телефона только моя плата. Номер плата передаёт как код сервиса
+  // (iPhone запоминает старое имя платы, по имени F1B-0T000 не находил); имя - запасной путь.
+  // запасной путь - только платы F1B (не все устройства вокруг)
+  const opt = all ? { filters: [{ services: [F1B_UUID.svc] }, { namePrefix: 'F1B-' }], optionalServices: [F1B_UUID.svc] }
+    : { filters: [{ services: [idUuid(id)] }, { name: 'F1B-' + id }], optionalServices: [F1B_UUID.svc, idUuid(id)] };
   return navigator.bluetooth.requestDevice(opt);
 }
 // таймер это или пульт: по имени, а если имени нет - спросить у самой платы (поле dev в STATUS)
@@ -292,7 +311,7 @@ const LIVE = {
     if (this.avail === false) t += ' · <b style="color:var(--warn)">Bluetooth выключен или Bluefy не разрешён</b> (Настройки iPhone → Bluefy → Bluetooth)';
     if (this.err) t += `<br><span style="color:var(--warn)">${this.err}</span>`;
     $('#btDiag').innerHTML = t;
-    $('#btAll').style.display = hasBt() ? '' : 'none';
+    $('#btAll').style.display = hasBt() && this.showAll ? '' : 'none';   // только если плата по номеру не нашлась
     if (hasBt() && navigator.bluetooth.getAvailability && !this.availAsked) {
       this.availAsked = true;
       navigator.bluetooth.getAvailability().then((a) => { this.avail = a; this.diag(); }).catch(() => {});
@@ -326,6 +345,7 @@ const LIVE = {
       $('#idIn').value = k === 'timer' ? '0T' : '0P'; $('#idIn').focus();
       return;
     }
+    const usedKnown = !!(k && !all && KNOWN[IDS.sel(k)]);
     try {
       const dev = await btRequest(k, all);                // сразу из нажатия - иначе iPhone не покажет список
       this.err = '';
@@ -336,8 +356,11 @@ const LIVE = {
       this.openKind(kind);
     } catch (e) {
       if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
-      if (e && e.name === 'NotFoundError') this.err = `Список закрыт без выбора. Если платы ${k ? 'F1B-' + IDS.sel(k) : ''} в списке не было — проверь номер, включи плату или нажми «Показать все устройства».`;
-      else { this.err = 'Ошибка: ' + ((e && (e.name ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast('Не подключилось'); }
+      if (e && e.name === 'NotFoundError') { this.err = `Список закрыт без выбора. Если платы ${k ? IDS.sel(k) : ''} в списке не было — включи её кнопкой WAKE и проверь номер.`; this.showAll = true; }
+      else if (usedKnown) {                                 // знакомая плата не ответила - в следующий раз через список
+        delete KNOWN[IDS.sel(k)];
+        this.err = `Плата ${IDS.sel(k)} не ответила. Включи её и нажми ещё раз.`; toast('Плата не ответила — нажми ещё раз');
+      } else { this.err = 'Ошибка: ' + ((e && (e.name ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast('Не подключилось'); }
       if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
   },
@@ -686,6 +709,7 @@ function mockDevice(kind, want) {
 //  ЗАПУСК
 // ============================================================================
 (function liveStart() {
+  knownLoad();
   if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; $('#idBox').style.display = 'none'; }
   $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
   $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
