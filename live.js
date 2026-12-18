@@ -620,6 +620,7 @@ const LIVE = {
   progParse(r) {
     if (!r.startsWith('p ')) throw new Error('ответ «' + r + '» — нужна прошивка Timer_v10');
     const g = r.slice(2).split(';'), t = g[0].split(',').map(Number), u = g[1].split(',').map(Number), on = +g[2], f = (g[3] || '1,0,0').split(',').map(Number);
+    if (t.length === 7) throw new Error('в таймере программа как в Simplicity (7 команд + положения 8, 9) — экран «Программа» обновлю позже, пока правь кнопками таймера');
     if (t.length !== 9 || u.length !== 9) throw new Error('непонятная программа');
     return { steps: t.map((x, i) => ({ t: x, u: u[i], on: i === 0 || i === LAST || !!(on >> i & 1) })), sound: !!f[0], rb: !!f[1], blinker: !!f[2] };
   },

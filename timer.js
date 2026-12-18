@@ -743,13 +743,23 @@ let fLast = performance.now();
     if (a < -90) a += 360;
     return Math.round((200 - a) / 220 * 900 / 5) * 5;              // шаг 0,5 - точнее кнопками
   };
+  // Значок шага: просто нажал - выбрать этот шаг; повёл палец - двигать ВЫБРАННЫЙ шаг.
+  // (раньше касание значка соседнего шага перехватывало палец, и угол меньше/рядом
+  //  с соседним шагом поставить было нельзя)
+  let tap = null;                                   // { i, x, y } - нажали на значок, ещё не двигали
   svg.addEventListener('pointerdown', (e) => {
     const m = e.target.closest('[data-i]');
-    if (m) { selectStep(+m.dataset.i); return; }
-    SV.drag = true; svg.setPointerCapture(e.pointerId); setU(uFrom(e));
+    try { svg.setPointerCapture(e.pointerId); } catch (x) { /* пусто */ }
+    if (m) { tap = { i: +m.dataset.i, x: e.clientX, y: e.clientY, t: performance.now() }; return; }
+    tap = null; SV.drag = true; setU(uFrom(e));
   });
-  svg.addEventListener('pointermove', (e) => { if (SV.drag) setU(uFrom(e)); });
-  for (const ev of ['pointerup', 'pointercancel']) svg.addEventListener(ev, () => { SV.drag = false; });
+  svg.addEventListener('pointermove', (e) => {
+    // повёл палец (больше 3 точек) или держит дольше 0,25 с - это не выбор, а движение
+    if (tap && (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 3 || performance.now() - tap.t > 250)) { tap = null; SV.drag = true; }
+    if (SV.drag) setU(uFrom(e));
+  });
+  svg.addEventListener('pointerup', () => { if (tap) selectStep(tap.i); tap = null; SV.drag = false; });
+  svg.addEventListener('pointercancel', () => { tap = null; SV.drag = false; });
 
   // полёты
   $('#fDl').addEventListener('click', () => {
