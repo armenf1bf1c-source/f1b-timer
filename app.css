@@ -481,3 +481,47 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .t-cmp-row[hidden] { display: none; }
 .t-cmp-row span { color: var(--muted); }
 .t-cmp-row b { font: 700 20px/1 var(--font-c); }
+
+/* ------------------------------ App_v13: калибровка компаса ----------------------- */
+.badge.gnd { background: rgba(96, 165, 250, .16); color: #60A5FA; }
+.chip-st.gnd .num { color: #60A5FA; }
+.li.gnd .li-v { color: #60A5FA; }
+.cal-chip { display: flex; cursor: pointer; color: var(--acc); font-weight: 600; border: 0; pointer-events: auto; font-family: inherit; }
+#scr-pult.mode3d .cal-chip { display: none; }
+.cal-card { margin-top: 12px; display: grid; gap: 10px; }
+.cal-h { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 10px; }
+.cal-n { width: 26px; height: 26px; border-radius: 50%; background: var(--acc); color: #1A1400; display: grid; place-items: center; font-size: 14px; }
+.cal-anim { width: 100%; height: 190px; display: block; }
+.cal-txt { color: var(--text); line-height: 1.45; font-size: 14.5px; }
+.cal-prog { display: flex; align-items: center; gap: 10px; }
+.cal-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surf2, #262D39); overflow: hidden; }
+.cal-bar i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .3s; }
+.cal-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--muted); }
+.cal-cmp span { background: var(--surf2, #262D39); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.cal-cmp b { color: var(--text); font: 700 22px/1 var(--font-c); }
+/* 1: крутить во все стороны */
+.spin-wrap { transform-box: fill-box; }
+.spin { transform-origin: 0 0; animation: calSpin 7s ease-in-out infinite; }
+@keyframes calSpin {
+  0% { transform: rotate(0) scale(1, 1); }
+  15% { transform: rotate(0) scale(1, .25); }
+  30% { transform: rotate(0) scale(1, 1); }
+  45% { transform: rotate(0) scale(.2, 1); }
+  60% { transform: rotate(0) scale(1, 1); }
+  80% { transform: rotate(180deg) scale(1, 1); }
+  100% { transform: rotate(360deg) scale(1, 1); }
+}
+.spin-arc { animation: calDash 1.2s linear infinite; }
+@keyframes calDash { to { stroke-dashoffset: -20; } }
+/* 2: телефон над моделью / пультом */
+.ph-move { animation: phIn 4s ease-in-out infinite; }
+.ph-plane { --x0: 0px; --y0: 100px; --x1: 0px; --y1: 26px; }
+.ph-pult { --x0: 90px; --y0: 70px; --x1: -50px; --y1: 6px; }
+@keyframes phIn {
+  0% { transform: translate(var(--x0), var(--y0)); opacity: 0; }
+  15% { opacity: 1; }
+  45%, 100% { transform: translate(var(--x1), var(--y1)); opacity: 1; }
+}
+.fwd { animation: fwd 4s ease-in-out infinite; }
+@keyframes fwd { 0%, 45% { opacity: .25; } 60%, 100% { opacity: 1; } }
+.pl-prop { animation: none; }

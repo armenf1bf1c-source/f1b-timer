@@ -589,24 +589,77 @@ const LIVE = {
       : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos ?? '—'}`;
     $('#tGps').textContent = `GPS ${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} спутн. · ` + (j.lora ? `пульт ${j.rssi} дБм` : 'пульт не слышно');
   },
-  // ---- КОМПАС (App_v12): телефон лежит на плате -> "north N": плата подгоняет свой север под телефон
-  cmpShow() {
-    const on = (k) => this.L[k].state === 'on' && this.L[k].data;
-    $('#cmpBox').hidden = !on('timer') && !on('pult');
-    const f = (h) => (h != null ? `${Math.round(h)}° ${dirShortR(h)}` : 'нет компаса');
-    $('#cmpP').textContent = GEO.hdg != null ? f(GEO.hdg) : 'включится по «Сверить»';
-    $('#cmpRowT').hidden = !on('timer'); $('#cmpRowP').hidden = !on('pult');
-    if (on('timer')) { const j = this.L.timer.data; $('#cmpT').textContent = f(j.myhdg ?? j.hdg); }
-    if (on('pult')) $('#cmpPu').textContent = f(this.L.pult.data.myhdg);
+  // ---- КАЛИБРОВКА КОМПАСА (App_v13): экран scr-cal, для таймера и для пульта
+  //   1) "cal" - плата сама считает калибровку, пока её крутят (cal = %, cmsg - итог);
+  //   2) "north N" - телефон над платой (над моделью) - плата подгоняет свой север.
+  calK: 'timer', calWas: -1,
+  calOpen(k) {
+    this.calK = k; this.calWas = -1;
+    const t = k === 'timer';
+    $('#cTitle').textContent = t ? 'Компас таймера' : 'Компас пульта';
+    $('#cSpinT').style.display = t ? '' : 'none'; $('#cSpinP').style.display = t ? 'none' : '';
+    $('#cAlignT').style.display = t ? '' : 'none'; $('#cAlignP').style.display = t ? 'none' : '';
+    $('#cBdN').textContent = t ? 'Таймер' : 'Пульт';
+    $('#cTxt1').innerHTML = t
+      ? 'Таймер стоит в модели. Нажми <b>«Начать»</b>, возьми модель в руки и <b>медленно поворачивай во все стороны</b>: нос вверх и вниз, крылом вниз, на спину — пока полоска не заполнится (20–60 с). Подальше от машины и железа. Делается <b>один раз</b>, дальше компас сам уточняется.'
+      : 'Нажми <b>«Начать»</b> и <b>медленно поворачивай пульт во все стороны</b>, как телефон «восьмёркой»: экраном вверх и вниз, на бок — пока полоска не заполнится (20–60 с). Подальше от машины и железа. Делается <b>один раз</b>.';
+    $('#cTxt2').innerHTML = t
+      ? 'Поставь модель <b>носом вперёд</b>, ровно. Встань <b>сзади, у стабилизатора</b>. Держи телефон <b>над моделью</b> ровно, <b>верх телефона — к носу</b>, вдоль фюзеляжа. Нажми <b>«Сверить»</b>.'
+      : 'Держи пульт ровно, экраном вверх. Телефон держи <b>рядом или над пультом</b>, <b>верх телефона — туда же, куда верх пульта</b>. Нажми <b>«Сверить»</b>.';
+    $('#cMsg1').textContent = ''; $('#cMsg2').textContent = '';
+    this.calBack = document.querySelector('.screen.active').id;
+    show('scr-cal'); this.calShow();
   },
-  async cmpSync(k) {
+  calClose() { show(this.calBack && this.calBack !== 'scr-cal' ? this.calBack : 'scr-pick'); if (this.calBack === 'scr-pult') map.invalidateSize(); },
+  calShow() {
+    const l = this.L[this.calK], j = (l.state === 'on' && l.data) || null;
+    const f = (h) => (h != null ? `${Math.round(h)}° ${dirShortR(h)}` : '—');
+    $('#cPh').textContent = GEO.hdg != null ? f(GEO.hdg) : '—';
+    if (!j) { $('#cBd').textContent = 'не подключён'; $('#cGo').disabled = true; $('#cSync').disabled = true; return; }
+    $('#cGo').disabled = false; $('#cSync').disabled = false;
+    $('#cBd').textContent = f(j.myhdg ?? j.hdg);
+    if (j.cal == null) { $('#cMsg1').textContent = 'нужна прошивка Timer_v16 / Pult_v9'; return; }
+    const run = j.cal >= 0;
+    $('#cBar').style.width = (run ? j.cal : this.calWas >= 0 || j.cok ? 100 : 0) + '%';
+    $('#cPct').textContent = run ? j.cal + '%' : j.cok ? '✓' : '';
+    $('#cGo').textContent = run ? 'Остановить' : 'Начать калибровку';
+    if (run) { $('#cMsg1').textContent = 'Крути медленно во все стороны… ' + (j.cmsg || ''); this.calWas = j.cal; }
+    else if (this.calWas >= 0) {                              // только что закончилась
+      this.calWas = -1;
+      const good = j.cq >= 1.5;
+      $('#cMsg1').textContent = (good ? '✓ ' : '') + (j.cmsg || 'готово') + (good ? ' — теперь шаг 2' : '');
+      toast(good ? 'Калибровка готова ✓' : 'Калибровка: ' + (j.cmsg || 'готово'));
+    } else if (!$('#cMsg1').textContent) $('#cMsg1').textContent = j.cok ? 'Калибровка уже есть. Повтори, если компас врёт по-разному в разные стороны.' : 'Компас ещё не калиброван.';
+    if (j.cn) $('#cMsg2').textContent = 'Плата чувствует железо рядом — отойди от машины, компьютера, металла.';
+  },
+  async calGo() {
+    const l = this.L[this.calK];
+    if (l.state !== 'on') { toast('Сначала подключи ' + (this.calK === 'timer' ? 'таймер' : 'пульт')); return; }
+    const run = l.data && l.data.cal >= 0;
+    try {
+      const { r } = await l.send(run ? 'cal stop' : 'cal');
+      if (/^cal no/.test(r)) toast(r.replace(/^cal no:?\s*/, ''));
+      else if (!run) { this.calWas = 0; $('#cMsg1').textContent = 'Плата пискнула — крути медленно во все стороны…'; }
+    } catch (e) { toast('Не получилось: ' + e.message); }
+  },
+  async calSync() {
+    const k = this.calK, name = k === 'timer' ? 'Таймер' : 'Пульт';
+    if (this.L[k].state !== 'on') { toast('Сначала подключи ' + name.toLowerCase()); return; }
     if (!GEO.cOn) { await GEO.compass(); await new Promise((r) => setTimeout(r, 900)); }
     if (GEO.hdg == null) { toast('Компас телефона не отвечает'); return; }
-    const want = Math.round(GEO.hdg), name = k === 'timer' ? 'Таймер' : 'Пульт';
+    const want = Math.round(GEO.hdg);
     try {
       const { r } = await this.L[k].send('north ' + want);
-      $('#cmpMsg').textContent = /^north ok/.test(r) ? `${name} сверен с телефоном: ${want}° ✓` : `${name}: ${r.replace(/^north no:?\s*/, '')}`;
-    } catch (e) { $('#cmpMsg').textContent = name + ': ' + e.message; }
+      $('#cMsg2').textContent = /^north ok/.test(r) ? `✓ ${name} сверен с телефоном: ${want}°` : `${name}: ${r.replace(/^north no:?\s*/, '')}`;
+    } catch (e) { $('#cMsg2').textContent = name + ': ' + e.message; }
+  },
+  // место телефона -> пульту ("me lat,lon"): у пульта-стенда своего GPS нет,
+  // а стрелка на модель нужна. Только по Bluetooth к своему пульту.
+  sendMe() {
+    const l = this.L.pult;
+    if (MODE !== 'real' || l.state !== 'on' || !GEO.pos || l.busyMe) return;
+    l.busyMe = true;
+    l.send(`me ${GEO.pos[0].toFixed(6)},${GEO.pos[1].toFixed(6)}`).catch(() => {}).finally(() => { l.busyMe = false; });
   },
   // ---- СЕРВО ВЖИВУЮ: экран "Серво" -> таймер ("srv N", только на земле - решает таймер)
   srv: { want: -1, sent: -1, busy: false, at: 0, on: false, no: false },
@@ -632,23 +685,27 @@ const LIVE = {
     else if (r === 'srv no') { if (!v.no) toast('Таймер не на земле — серво двигает только программа'); v.no = true; v.on = false; }
     if (typeof servoWarn === 'function') servoWarn();
   },
-  // ---- ПРОГРАММА: текст для таймера и обратно (формат - progToText в Timer_v10/timer.ino)
-  //   "t1..t9;u1..u9;on;sound,rb,blinker"
+  // ---- ПРОГРАММА: текст для таймера и обратно (формат - progToText в Timer_v16/timer.ino)
+  //   "t1..t7;u1..u9;sound,rb,blinker" - как Simplicity: 7 команд (7 = DT), 8 подготовка, 9 готов;
+  //   положения в градусах 0..180, 0 = команда выключена.
   progText(P) {
-    const S = P.steps, on = S.reduce((m, s, i) => m | (s.on || i === 0 || i === LAST ? 1 << i : 0), 0);
-    return S.map((s) => Math.round(s.t)).join(',') + ';' + S.map((s) => Math.round(s.u)).join(',') + ';' + on + ';' + [P.sound, P.rb, P.blinker].map((x) => (x ? 1 : 0)).join(',');
+    const S = P.steps;
+    return S.map((s) => Math.round(s.t)).join(',') + ';' + S.map((s, i) => (s.on || i === LAST ? Math.round(s.u) : 0)).concat([P.prep, P.ready]).join(',') + ';' + [P.sound, P.rb, P.blinker].map((x) => (x ? 1 : 0)).join(',');
   },
   progParse(r) {
-    if (!r.startsWith('p ')) throw new Error('ответ «' + r + '» — нужна прошивка Timer_v10');
-    const g = r.slice(2).split(';'), t = g[0].split(',').map(Number), u = g[1].split(',').map(Number), on = +g[2], f = (g[3] || '1,0,0').split(',').map(Number);
-    if (t.length === 7) throw new Error('в таймере программа как в Simplicity (7 команд + положения 8, 9) — экран «Программа» обновлю позже, пока правь кнопками таймера');
-    if (t.length !== 9 || u.length !== 9) throw new Error('непонятная программа');
-    return { steps: t.map((x, i) => ({ t: x, u: u[i], on: i === 0 || i === LAST || !!(on >> i & 1) })), sound: !!f[0], rb: !!f[1], blinker: !!f[2] };
+    if (!r.startsWith('p ')) throw new Error('ответ «' + r + '» — нужна прошивка Timer_v16');
+    const g = r.slice(2).split(';'), t = g[0].split(',').map(Number), u = g[1].split(',').map(Number), f = (g[2] || '1,0,0').split(',').map(Number);
+    if (t.length !== 7 || u.length !== 9) throw new Error('в таймере старая прошивка — нужна Timer_v16 (градусы, 7 команд + 8, 9)');
+    const old = typeof PROG !== 'undefined' ? PROG.steps : [];
+    return {
+      steps: t.map((x, i) => ({ t: x, u: u[i] || (old[i] ? old[i].u : 90), on: i === LAST || u[i] > 0 })),
+      prep: u[7], ready: u[8], sound: !!f[0], rb: !!f[1], blinker: !!f[2],
+    };
   },
   async progRead() {                                         // прочитать из таймера; INTIMER - что в таймере
     const { r } = await this.L.timer.send('pget');
     const p = this.progParse(r);
-    INTIMER = { ...clone(PROG), ...p }; save('f1b.intimer2', INTIMER);
+    INTIMER = { ...clone(PROG), ...p }; save('f1b.intimer3', INTIMER);
     renderSync();
     return p;
   },
@@ -679,7 +736,7 @@ function mockDevice(kind, want) {
     const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
-      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...(kind === 'pult' ? { age: 0.4 } : {}) });
+      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4 } : {}) });
   };
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
@@ -702,8 +759,11 @@ function mockDevice(kind, want) {
           rep('pair ' + (L[kind].join(',') || '-') + (kind === 'pult' ? ';' + (L.use || '-') : ''));
           return;
         }
-        if (cmd === 'pget') { rep('p ' + (window.mockProg || '20,450,3400,3500,4000,5000,6000,9000,18100;220,370,520,670,600,600,600,600,820;271;1,0,0')); return; }
+        if (cmd === 'pget') { rep('p ' + (window.mockProg || '20,450,3400,3500,3600,3700,18100;44,74,104,134,0,0,164,44,14;1,0,0')); return; }
         if (cmd.startsWith('pset ')) { window.mockProg = cmd.slice(5); rep(window.mockGround === false ? 'pset no: таймер не на земле' : 'pset ok'); return; }
+        if (cmd === 'cal') { window.mockCal = { at: Date.now() }; rep('cal ok'); return; }
+        if (cmd === 'cal stop') { window.mockCal = null; rep('cal stopped'); return; }
+        if (cmd.startsWith('me ')) { rep('me ok'); return; }
         if (cmd.startsWith('north ')) { (window.mockHdg = window.mockHdg || {})[kind] = +cmd.slice(6); rep('north ok ' + cmd.slice(6)); return; }
         rep(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown');
       };
@@ -738,16 +798,16 @@ function mockDevice(kind, want) {
   $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
   $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
   if (MODE === 'real') {
-    // таймер: пункт "Карта", пометка "демо" у разделов, которых ещё нет в прошивке
+    // таймер: карты НЕТ (карта - только у пульта, App_v13); пометка "демо" у разделов, которых ещё нет в прошивке
     $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
-    const m = document.createElement('button');
-    m.className = 'card mi';
-    m.innerHTML = `<span class="dev-ico">${I.me}</span><span><div class="mi-t">Карта</div><div class="mi-s">Где модель и где я</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span>`;
-    m.addEventListener('click', () => LIVE.openMap());
-    $('#tMenu').prepend(m);
     $('#tBeep').addEventListener('click', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? 'Таймер пискнул ✓' : 'Ответ: ' + r)));
-    $('#cmpBox').addEventListener('click', (e) => { const b = e.target.closest('[data-cmp]'); if (b) LIVE.cmpSync(b.dataset.cmp); });
-    setInterval(() => { if ($('#scr-pick').classList.contains('active')) LIVE.cmpShow(); }, 500);
+    $('#pCal').addEventListener('click', () => LIVE.calOpen('pult'));
+    $('#cBack').innerHTML = I.back;
+    $('#cBack').addEventListener('click', () => LIVE.calClose());
+    $('#cGo').addEventListener('click', () => LIVE.calGo());
+    $('#cSync').addEventListener('click', () => LIVE.calSync());
+    setInterval(() => { if ($('#scr-cal').classList.contains('active')) LIVE.calShow(); }, 300);
+    setInterval(() => LIVE.sendMe(), 3000);
     $('#tPing').addEventListener('click', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? `Связь есть ✓ ответ за ${ms} мс` : 'Ответ: ' + r)));
     $('#dialArrow').parentElement.addEventListener('click', () => GEO.compass());
     $('#distS').addEventListener('click', () => GEO.compass());

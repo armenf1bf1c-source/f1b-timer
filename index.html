@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="12">
+<meta name="f1b-build" content="13">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 </head>
 <body>
 <div id="app">
@@ -75,14 +75,6 @@
       <div class="id-add"><input id="idIn" class="mono" maxlength="5" placeholder="0T000" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chipbtn acc" id="idAdd">Добавить</button></div>
     </div>
     <div class="card id-box" id="pairBox" hidden></div>
-    <!-- компас платы против компаса телефона (App_v12) -->
-    <div class="card t-cmp" id="cmpBox" hidden>
-      <div class="id-h">Компас <small>телефон лежит на плате, верх телефона — к верху экрана платы</small></div>
-      <div class="t-cmp-row"><span>Телефон</span><b id="cmpP">—</b></div>
-      <div class="t-cmp-row" id="cmpRowT"><span>Таймер</span><b id="cmpT">—</b><button class="chipbtn acc" data-cmp="timer">Сверить</button></div>
-      <div class="t-cmp-row" id="cmpRowP"><span>Пульт</span><b id="cmpPu">—</b><button class="chipbtn acc" data-cmp="pult">Сверить</button></div>
-      <div class="t-sub" id="cmpMsg">Подальше от компьютера, телефона-зарядки и железа. Сначала откалибруй плату (держи BOOT на экране «Компас»).</div>
-    </div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
     <button class="btn-link" id="btAll" style="display:none;margin:6px auto 0">Не нашлась? Показать все платы F1B</button>
     <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
@@ -128,6 +120,7 @@
       </div>
       <div class="netchip glass" id="netChip"></div>
       <div class="netchip glass" id="linkChip"></div>
+      <button class="netchip glass cal-chip" id="pCal">Компас пульта · калибровка</button>
       <div class="gps-why glass" id="gpsWhy"></div>
     </div>
 
@@ -245,6 +238,84 @@
     <div class="menu" id="tMenu"></div>
   </section>
 
+
+  <!-- ===================== КАЛИБРОВКА КОМПАСА (App_v13) ===================== -->
+  <section id="scr-cal" class="screen page">
+    <div class="t-head">
+      <button class="fab sm" id="cBack" aria-label="Назад"></button>
+      <div class="h-t" id="cTitle">Компас</div>
+    </div>
+    <div class="card cal-card">
+      <div class="cal-h"><span class="cal-n">1</span>Калибровка — один раз</div>
+      <svg class="cal-anim" viewBox="-112 -102 224 212" aria-hidden="true">
+        <g class="spin-wrap" id="cSpinT"><g class="spin"><g class="pl-top">
+          <rect x="-2.2" y="-70" width="4.4" height="128" rx="2.2" fill="#C9D1DC"/>
+          <path d="M-2 -74 L2 -74 L1.4 -70 L-1.4 -70 Z" fill="#8C97A6"/>
+          <rect x="-15" y="-79" width="30" height="2.6" rx="1.3" fill="#8C97A6" class="pl-prop"/>
+          <path d="M-96 -30 Q-50 -36 0 -37 Q50 -36 96 -30 L96 -22 Q50 -27 0 -28 Q-50 -27 -96 -22 Z" fill="#FFC928"/>
+          <path d="M-30 50 L30 50 L28 57 L-28 57 Z" fill="#C9D1DC"/>
+          <rect x="-1.2" y="46" width="2.4" height="14" fill="#8C97A6"/>
+        </g></g></g>
+        <g class="spin-wrap" id="cSpinP"><g class="spin"><g class="pu">
+          <rect x="-34" y="-46" width="68" height="92" rx="12" fill="#1A2029" stroke="#8C97A6" stroke-width="2"/>
+          <rect x="-26" y="-38" width="52" height="58" rx="5" fill="#0A0D12"/>
+          <text x="0" y="-4" fill="#FFC928" font-size="15" font-weight="700" text-anchor="middle">0:35</text>
+          <circle cx="-16" cy="33" r="5" fill="#343D4C"/><circle cx="0" cy="33" r="5" fill="#343D4C"/><circle cx="16" cy="33" r="5" fill="#343D4C"/>
+        </g></g></g>
+        <path class="spin-arc" d="M-110 70 A120 40 0 0 0 110 70" fill="none" stroke="#FFC928" stroke-width="2" stroke-dasharray="4 6"/>
+      </svg>
+      <div class="cal-txt" id="cTxt1"></div>
+      <div class="cal-prog"><div class="cal-bar"><i id="cBar"></i></div><span class="num" id="cPct"></span></div>
+      <div class="t-sub" id="cMsg1"></div>
+      <button class="btn acc" id="cGo">Начать калибровку</button>
+    </div>
+    <div class="card cal-card">
+      <div class="cal-h"><span class="cal-n">2</span>Сверить с телефоном</div>
+      <svg class="cal-anim" viewBox="-112 -102 224 212" aria-hidden="true">
+        <g id="cAlignT">
+          <path class="fwd" d="M0 -92 L0 -84" stroke="#FFC928" stroke-width="3"/>
+          <path class="fwd" d="M-7 -84 L0 -96 L7 -84" fill="#FFC928"/>
+          <text x="14" y="-84" fill="#FFC928" font-size="11" font-weight="700">вперёд</text>
+          <g transform="scale(.9)"><g class="pl-top">
+          <rect x="-2.2" y="-70" width="4.4" height="128" rx="2.2" fill="#C9D1DC"/>
+          <path d="M-2 -74 L2 -74 L1.4 -70 L-1.4 -70 Z" fill="#8C97A6"/>
+          <rect x="-15" y="-79" width="30" height="2.6" rx="1.3" fill="#8C97A6" class="pl-prop"/>
+          <path d="M-96 -30 Q-50 -36 0 -37 Q50 -36 96 -30 L96 -22 Q50 -27 0 -28 Q-50 -27 -96 -22 Z" fill="#FFC928"/>
+          <path d="M-30 50 L30 50 L28 57 L-28 57 Z" fill="#C9D1DC"/>
+          <rect x="-1.2" y="46" width="2.4" height="14" fill="#8C97A6"/>
+        </g></g>
+          <g class="me"><circle cx="0" cy="88" r="9" fill="#343D4C"/><path d="M-20 104 Q0 84 20 104" fill="#343D4C"/><text x="16" y="92" fill="#8C97A6" font-size="11">я — сзади, у стабилизатора</text></g>
+          <g class="ph-move ph-plane"><g class="ph">
+          <rect x="-15" y="-27" width="30" height="54" rx="6" fill="#0A0D12" stroke="#F2F4F7" stroke-width="2"/>
+          <rect x="-11" y="-21" width="22" height="40" rx="2" fill="#1E3A5F"/>
+          <path d="M0 -15 L5 -6 L-5 -6 Z" fill="#FFC928"/>
+          <rect x="-4" y="-25" width="8" height="1.6" rx=".8" fill="#F2F4F7"/>
+        </g></g>
+        </g>
+        <g id="cAlignP">
+          <path class="fwd" d="M0 -92 L0 -84" stroke="#FFC928" stroke-width="3"/>
+          <path class="fwd" d="M-7 -84 L0 -96 L7 -84" fill="#FFC928"/>
+          <g transform="translate(-50 6)"><g class="pu">
+          <rect x="-34" y="-46" width="68" height="92" rx="12" fill="#1A2029" stroke="#8C97A6" stroke-width="2"/>
+          <rect x="-26" y="-38" width="52" height="58" rx="5" fill="#0A0D12"/>
+          <text x="0" y="-4" fill="#FFC928" font-size="15" font-weight="700" text-anchor="middle">0:35</text>
+          <circle cx="-16" cy="33" r="5" fill="#343D4C"/><circle cx="0" cy="33" r="5" fill="#343D4C"/><circle cx="16" cy="33" r="5" fill="#343D4C"/>
+        </g></g>
+          <g class="ph-move ph-pult"><g class="ph">
+          <rect x="-15" y="-27" width="30" height="54" rx="6" fill="#0A0D12" stroke="#F2F4F7" stroke-width="2"/>
+          <rect x="-11" y="-21" width="22" height="40" rx="2" fill="#1E3A5F"/>
+          <path d="M0 -15 L5 -6 L-5 -6 Z" fill="#FFC928"/>
+          <rect x="-4" y="-25" width="8" height="1.6" rx=".8" fill="#F2F4F7"/>
+        </g></g>
+        </g>
+      </svg>
+      <div class="cal-txt" id="cTxt2"></div>
+      <div class="cal-cmp"><span>Телефон <b id="cPh">—</b></span><span><i id="cBdN">Плата</i> <b id="cBd">—</b></span></div>
+      <button class="btn acc" id="cSync">Сверить</button>
+      <div class="t-sub" id="cMsg2"></div>
+    </div>
+  </section>
+
   <!-- ===================== 4. ПРОГРАММА ===================== -->
   <section id="scr-prog" class="screen page">
     <div class="t-head">
@@ -278,10 +349,10 @@
     </div>
     <div class="card">
       <div class="st-head" id="sStep"></div>
-      <input type="range" id="sRange" min="0" max="900" step="1" class="big-range">
+      <input type="range" id="sRange" min="1" max="180" step="1" class="big-range">
       <div class="steps">
-        <button data-d="-10">−1</button><button data-d="-1">−0,1</button>
-        <button data-d="1">+0,1</button><button data-d="10">+1</button>
+        <button data-d="-10">−10°</button><button data-d="-1">−1°</button>
+        <button data-d="1">+1°</button><button data-d="10">+10°</button>
       </div>
       <div class="row2"><button class="btn" id="sUndo">Вернуть</button><button class="btn acc" id="sPlay">▶ Проиграть программу</button></div>
     </div>
@@ -376,11 +447,11 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=12"></script>
-<script src="view3d.js?v=12"></script>
-<script src="timer.js?v=12"></script>
-<script src="live.js?v=12"></script>
-<script src="intro3d.js?v=12"></script>
+<script src="app.js?v=13"></script>
+<script src="view3d.js?v=13"></script>
+<script src="timer.js?v=13"></script>
+<script src="live.js?v=13"></script>
+<script src="intro3d.js?v=13"></script>
 <script>
   // заставка при открытии и термик, пока идёт подключение
   (function () {
