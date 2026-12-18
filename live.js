@@ -41,13 +41,13 @@ class Link {
     this.q = Promise.resolve(); this.want = false; this.wait = null; this.hooked = false;
     this.lastName = localStorage.getItem('f1b.name.' + kind) || '';
   }
-  get name() { return (this.dev && this.dev.name) || this.lastName || KIND[this.kind].pre + '-…'; }
-  get short() { const m = this.name.match(/-([0-9A-F]{4})$/i); return m ? m[1] : ''; }
+  get name() { const id = (this.state !== 'off' && this.idNow) || IDS.sel(this.kind); return id ? '№ ' + id : (this.dev && this.dev.name) || 'номер не добавлен'; }
+  get short() { return this.idNow || IDS.sel(this.kind) || ''; }
   get fresh() { return this.state === 'on' && Date.now() - this.rx < 3000; }
 
   // взять выбранную в списке плату и подключиться
   async attach(dev) {
-    this.progAsked = false;                          // новое подключение - снова спросить программу
+    this.progAsked = false; this.pairAsked = false; this.idNow = '';   // новое подключение - снова спросить программу и пары
     if (this.dev !== dev) { this.dev = dev; dev.addEventListener('gattserverdisconnected', () => { if (this.dev === dev) this.lost(); }); }
     this.lastName = dev.name || this.lastName; localStorage.setItem('f1b.name.' + this.kind, this.lastName);
     this.want = true;
@@ -82,7 +82,18 @@ class Link {
       .then((v) => { try { this.take(JSON.parse(dec.decode(v))); } catch (e) { /* пусто */ } })
       .catch(() => {}).finally(() => { this.reading = false; });
   }
-  take(j) { this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j); }
+  take(j) {
+    if (j.id && this.expect && j.id !== this.expect) {       // подключилась не та плата - отключаюсь
+      const want = this.expect; this.expect = '';
+      this.close(); LIVE.err = `Это плата ${j.id}, а нужна ${want}. Проверь номер.`; toast('Не тот номер: ' + j.id);
+      if (!$('#scr-pick').classList.contains('active')) $('#' + (this.kind === 'pult' ? 'pBack' : 'tBack')).click();   // назад к выбору
+      LIVE.cards();
+      return;
+    }
+    if (j.id && ID_RE.test(j.id) && !IDS.list(this.kind).includes(j.id)) { IDS.add(j.id); LIVE.idsRender(); }   // запомнить номер
+    if (j.id) this.idNow = j.id;
+    this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j);
+  }
   op(f) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }   // по одной операции за раз
   // команда -> ответ (ping -> pong). Возвращает {r, ms}
   send(cmd) {
@@ -101,7 +112,7 @@ class Link {
     return this.op(() => (c.writeValueWithoutResponse ? c.writeValueWithoutResponse(b).catch(() => c.writeValue(b)) : c.writeValue(b)));
   }
   lost() {
-    this.progAsked = false;
+    this.progAsked = false; this.pairAsked = false;
     if (this.state === 'off') return;
     this.set('lost');
     if (this.want) this.retry();
@@ -121,19 +132,38 @@ class Link {
   set(s) { this.state = s; LIVE.onState(this.kind); }
 }
 
+// ---- НОМЕРА МОИХ УСТРОЙСТВ (App_v9). Номер "0T000" / "0P000" пришит в плате (ident.ino),
+//      Bluetooth-имя платы - F1B-<номер>. Телефон ищет только платы с моими номерами.
+const ID_RE = /^\d[TP]\d{3}$/;
+function idNorm(x) {                                         // русские Т/Р -> латинские, большие буквы
+  return String(x || '').trim().toUpperCase().replace(/Т/g, 'T').replace(/Р/g, 'P').replace(/О/g, '0');
+}
+const IDS = {
+  d: (() => { try { return JSON.parse(localStorage.getItem('f1b.ids')) || null; } catch (e) { return null; } })() || { timer: [], pult: [], sel: {} },
+  save() { localStorage.setItem('f1b.ids', JSON.stringify(this.d)); },
+  kind: (id) => (id[1] === 'T' ? 'timer' : 'pult'),
+  list(k) { return this.d[k]; },
+  sel(k) { const s = this.d.sel[k]; return this.d[k].includes(s) ? s : this.d[k][0] || ''; },
+  add(id) { const k = this.kind(id); if (!this.d[k].includes(id)) this.d[k].push(id); this.d.sel[k] = id; this.save(); },
+  del(id) { const k = this.kind(id); this.d[k] = this.d[k].filter((x) => x !== id); if (this.d.sel[k] === id) this.d.sel[k] = this.d[k][0] || ''; this.save(); },
+  select(id) { this.d.sel[this.kind(id)] = id; this.save(); },
+};
+
 // Список телефона. В списке - платы с именем F1B-... ИЛИ с сервисом F1B.
 // all = true: показать вообще все устройства вокруг (если плат в списке не видно).
 function btRequest(kind, all) {
-  if (MOCK) return Promise.resolve(mockDevice(kind || 'pult'));
+  const id = kind && !all ? IDS.sel(kind) : '';
+  if (MOCK) return Promise.resolve(mockDevice(kind || 'pult', id));
+  // по номеру - в списке телефона только моя плата F1B-0T000
   const opt = all ? { acceptAllDevices: true, optionalServices: [F1B_UUID.svc] }
-    : { filters: kind ? [{ namePrefix: KIND[kind].pre }, { services: [F1B_UUID.svc] }] : [{ namePrefix: 'F1B-' }, { services: [F1B_UUID.svc] }], optionalServices: [F1B_UUID.svc] };
+    : { filters: [{ name: 'F1B-' + id }], optionalServices: [F1B_UUID.svc] };
   return navigator.bluetooth.requestDevice(opt);
 }
 // таймер это или пульт: по имени, а если имени нет - спросить у самой платы (поле dev в STATUS)
 async function btKind(dev, wanted) {
   const n = dev.name || '';
-  if (n.startsWith('F1B-Timer')) return 'timer';
-  if (n.startsWith('F1B-Pult')) return 'pult';
+  if (n.startsWith('F1B-Timer') || /^F1B-\dT\d{3}$/.test(n)) return 'timer';
+  if (n.startsWith('F1B-Pult') || /^F1B-\dP\d{3}$/.test(n)) return 'pult';
   const srv = await dev.gatt.connect();
   let svc;
   try { svc = await srv.getPrimaryService(F1B_UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw new Error('это не таймер и не пульт F1B'); }
@@ -206,7 +236,54 @@ const LIVE = {
       : 'Можно подключить оба сразу.<br>Включи таймер и пульт кнопкой WAKE.';
     $('#rescan').style.display = 'none';
     for (const k of ['timer', 'pult']) this.card(k);
+    this.idsRender();
+    this.pairRender();
     this.diag();
+  },
+  // ---- мои номера (в телефоне)
+  idsRender() {
+    const ch = [...IDS.list('timer'), ...IDS.list('pult')].map((id) => {
+      const k = IDS.kind(id), sel = IDS.sel(k) === id;
+      return `<span class="id-chip ${sel ? 'sel' : ''}" data-id="${id}">${k === 'timer' ? 'Т' : 'П'} ${id}<button class="x" data-del="${id}" aria-label="Убрать ${id}">✕</button></span>`;
+    }).join('');
+    const t = ch || '<span class="id-empty">Пока нет. Набери номер таймера и пульта и нажми «Добавить».</span>';
+    if ($('#idChips').innerHTML !== t) $('#idChips').innerHTML = t;
+  },
+  idAdd() {
+    const id = idNorm($('#idIn').value);
+    if (!ID_RE.test(id)) { toast('Номер вида 0T000 (таймер) или 0P000 (пульт)'); return; }
+    IDS.add(id); $('#idIn').value = ''; this.cards(); toast(`Добавлен ${IDS.kind(id) === 'timer' ? 'таймер' : 'пульт'} ${id}`);
+  },
+  // ---- пары: какие таймеры у пульта и какие пульты у таймера (хранится в самих платах)
+  pairs: { timer: null, pult: null },
+  pairParse(k, r) {
+    if (!r.startsWith('pair ')) { if (r.startsWith('pair no')) toast(r.replace(/^pair no:?\s*/, '')); return; }
+    const [a, u] = r.slice(5).split(';');
+    this.pairs[k] = { list: a && a !== '-' ? a.split(',') : [], use: u && u !== '-' ? u : '' };
+    this.pairRender();
+  },
+  async pairCmd(k, c) {
+    try { const { r } = await this.L[k].send(c); if (r.startsWith('pair no')) toast(r.replace(/^pair no:?\s*/, '')); else this.pairParse(k, r); }
+    catch (e) { toast('Не получилось: ' + e.message); }
+  },
+  pairRender() {
+    const box = $('#pairBox'), parts = [];
+    for (const k of ['pult', 'timer']) {
+      const l = this.L[k], p = this.pairs[k];
+      if (l.state !== 'on' || !p) continue;
+      const other = k === 'pult' ? 'timer' : 'pult', me = l.idNow || '?';
+      const chips = p.list.map((id) => `<span class="id-chip ${k === 'pult' && p.use === id ? 'sel' : ''}" ${k === 'pult' ? `data-use="${id}"` : ''}>${id}<button class="x" data-pdel="${k}:${id}" aria-label="Убрать ${id}">✕</button></span>`).join('');
+      const adds = IDS.list(other).filter((id) => !p.list.includes(id)).map((id) => `<button class="id-chip add" data-padd="${k}:${id}">+ ${id}</button>`).join('');
+      parts.push(`<div class="pair-t">${k === 'pult' ? `Пульт <b>${me}</b> — его таймеры` : `Таймер <b>${me}</b> — его пульты`}${k === 'pult' && p.list.length > 1 ? ' (жёлтый — на экране пульта и для DT; нажми, чтобы выбрать)' : ''}:</div>
+        <div class="id-chips">${chips || `<span class="id-empty">пусто — ${k === 'pult' ? 'пульт принимает все таймеры' : 'таймер слушает все пульты'}</span>`}${adds}</div>`);
+    }
+    const lt = this.L.timer, lp = this.L.pult;
+    if (lt.state === 'on' && lp.state === 'on' && lt.idNow && lp.idNow && this.pairs.pult && this.pairs.timer
+      && !(this.pairs.pult.list.includes(lt.idNow) && this.pairs.timer.list.includes(lp.idNow)))
+      parts.unshift(`<button class="chipbtn acc" id="pairBoth" style="align-self:flex-start">Связать ${lp.idNow} и ${lt.idNow}</button>`);
+    const t = parts.length ? '<div class="id-h">Связь пульта и таймеров <small>чужие пакеты не принимаются, DT — только своему таймеру</small></div>' + parts.join('') : '';
+    box.hidden = !t;
+    if (box.innerHTML !== t) box.innerHTML = t;
   },
   // строка проверки Bluetooth внизу экрана выбора
   diag() {
@@ -244,16 +321,22 @@ const LIVE = {
     if (l && l.state === 'connecting') return;
     if (!hasBt()) { toast('Bluetooth в странице нет — открой в Bluefy'); this.diag(); return; }
     let kind = k;
+    if (k && !all && !IDS.sel(k)) {                          // номера ещё нет - сначала добавить
+      toast(`Сначала добавь номер ${k === 'timer' ? 'таймера (0T…)' : 'пульта (0P…)'}`);
+      $('#idIn').value = k === 'timer' ? '0T' : '0P'; $('#idIn').focus();
+      return;
+    }
     try {
       const dev = await btRequest(k, all);                // сразу из нажатия - иначе iPhone не покажет список
       this.err = '';
       kind = await btKind(dev, k);
       if (k && kind !== k) toast(`Это ${KIND[kind].t.toLowerCase()} — подключаю как ${KIND[kind].t.toLowerCase()}`);
+      this.L[kind].expect = all ? '' : IDS.sel(kind);
       await this.L[kind].attach(dev);
       this.openKind(kind);
     } catch (e) {
       if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
-      if (e && e.name === 'NotFoundError') this.err = 'Список закрыт без выбора. Если плат в списке не было — нажми «Показать все устройства».';
+      if (e && e.name === 'NotFoundError') this.err = `Список закрыт без выбора. Если платы ${k ? 'F1B-' + IDS.sel(k) : ''} в списке не было — проверь номер, включи плату или нажми «Показать все устройства».`;
       else { this.err = 'Ошибка: ' + ((e && (e.name ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast('Не подключилось'); }
       if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
@@ -274,6 +357,7 @@ const LIVE = {
     if ($('#scr-timer').classList.contains('active')) this.renderTimer();
   },
   onData(k, j) {
+    if (!this.L[k].pairAsked && j.id !== undefined) { this.L[k].pairAsked = true; setTimeout(() => this.pairCmd(k, 'pair'), 700); }
     if (k === 'timer' && !this.L.timer.progAsked) { this.L.timer.progAsked = true; setTimeout(() => this.progRead().catch(() => {}), 300); }
     if ($('#scr-pick').classList.contains('active')) this.card(k);
     if (k === 'timer' && $('#scr-timer').classList.contains('active')) this.renderTimer();
@@ -540,14 +624,14 @@ window.LIVE = LIVE;                                    // наружу - для 
 
 function fmtAgo(s) { return s < 60 ? s + ' с' : s < 3600 ? Math.round(s / 60) + ' мин' : Math.round(s / 3600) + ' ч'; }
 
-function mockDevice(kind) {
+function mockDevice(kind, want) {
   const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); };
   const fire = (n, e) => (ev[n] || []).forEach((f) => f(e));
   const t0 = Date.now();
   const json = () => {
     const t = (Date.now() - t0) / 1000 * 5 - 15, s = sampleAt(t);
     const st = t < 0 ? 3 : s.phase === 'climb' || s.phase === 'glide' ? 4 : s.phase === 'dt' ? 5 : 6;
-    const base = { dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
+    const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
       lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), ...(kind === 'pult' ? { age: 0.4 } : {}) });
@@ -565,6 +649,14 @@ function mockDevice(kind) {
           if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (!window.mockGround) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
           return;
         }
+        if (cmd.startsWith('pair')) {                    // как ident.ino
+          const L = (window.mockPairs = window.mockPairs || { timer: [], pult: [], use: '' }), my = L[kind], a = cmd.slice(4).trim().toUpperCase();
+          if (a.startsWith('ADD ')) { const id = a.slice(4); if (!my.includes(id)) my.push(id); if (kind === 'pult' && !L.use) L.use = id; }
+          if (a.startsWith('DEL ')) { const id = a.slice(4); L[kind] = my.filter((x) => x !== id); if (L.use === id) L.use = L[kind][0] || ''; }
+          if (a.startsWith('USE ')) L.use = a.slice(4);
+          rep('pair ' + (L[kind].join(',') || '-') + (kind === 'pult' ? ';' + (L.use || '-') : ''));
+          return;
+        }
         if (cmd === 'pget') { rep('p ' + (window.mockProg || '20,450,3400,3500,4000,5000,6000,9000,18100;220,370,520,670,600,600,600,600,820;271;1,0,0')); return; }
         if (cmd.startsWith('pset ')) { window.mockProg = cmd.slice(5); rep(window.mockGround === false ? 'pset no: таймер не на земле' : 'pset ok'); return; }
         rep(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown');
@@ -574,7 +666,7 @@ function mockDevice(kind) {
     return c;
   };
   const dev = {
-    name: kind === 'timer' ? 'F1B-Timer-1B10' : 'F1B-Pult-FD54', addEventListener: on,
+    name: 'F1B-' + (want || (kind === 'timer' ? '0T000' : '0P000')), addEventListener: on,
     gatt: {
       connected: false,
       connect: async () => {
@@ -594,7 +686,7 @@ function mockDevice(kind) {
 //  ЗАПУСК
 // ============================================================================
 (function liveStart() {
-  if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; }
+  if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; $('#idBox').style.display = 'none'; }
   $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
   $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
   $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
@@ -612,6 +704,20 @@ function mockDevice(kind) {
     $('#distS').addEventListener('click', () => GEO.compass());
     setInterval(() => { if (MODE === 'real' && $('#scr-pick').classList.contains('active')) LIVE.cards(); }, 1000);
     $('#btAll').addEventListener('click', () => LIVE.pickCard(null, true));
+    $('#idAdd').addEventListener('click', () => LIVE.idAdd());
+    $('#idIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') LIVE.idAdd(); });
+    $('#idChips').addEventListener('click', (e) => {
+      const d = e.target.closest('[data-del]'), c = e.target.closest('[data-id]');
+      if (d) { IDS.del(d.dataset.del); LIVE.cards(); return; }
+      if (c) { IDS.select(c.dataset.id); LIVE.cards(); toast('Выбран ' + c.dataset.id); }
+    });
+    $('#pairBox').addEventListener('click', (e) => {
+      const a = e.target.closest('[data-padd]'), d = e.target.closest('[data-pdel]'), u = e.target.closest('[data-use]'), b = e.target.closest('#pairBoth');
+      if (a) { const [k, id] = a.dataset.padd.split(':'); LIVE.pairCmd(k, 'pair add ' + id); }
+      else if (d) { const [k, id] = d.dataset.pdel.split(':'); LIVE.pairCmd(k, 'pair del ' + id); }
+      else if (u) LIVE.pairCmd('pult', 'pair use ' + u.dataset.use);
+      else if (b) (async () => { await LIVE.pairCmd('pult', 'pair add ' + LIVE.L.timer.idNow); await LIVE.pairCmd('timer', 'pair add ' + LIVE.L.pult.idNow); toast('Связаны ✓'); })();
+    });
   }
   scan();
 })();

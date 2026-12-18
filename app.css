@@ -448,3 +448,18 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .gps-why.show { display: flex; }
 .gps-why .gw-warn b { color: var(--warn); }
 .gps-why .gw-bad b, .gps-why .gw-bad { color: var(--bad); }
+
+/* ------------------------------ App_v9: номера устройств ------------------ */
+.id-box { margin: 12px 16px 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+.id-h { font-weight: 700; font-size: 14px; }
+.id-h small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.id-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.id-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 6px 6px 10px; border-radius: 999px; background: rgba(255,255,255,.06); font: 700 14px var(--font-c); letter-spacing: .04em; }
+.id-chip.sel { background: var(--acc); color: var(--acc-ink); }
+.id-chip .x { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: rgba(0,0,0,.18); font-size: 13px; line-height: 1; }
+.id-chip.add { background: transparent; border: 1px dashed var(--line, rgba(255,255,255,.2)); color: var(--muted); padding-right: 10px; }
+.id-add { display: flex; gap: 8px; }
+.id-add input { flex: 1; min-width: 0; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); border-radius: 10px; color: var(--text); padding: 9px 12px; font: 700 16px var(--font-c); letter-spacing: .08em; text-transform: uppercase; }
+.id-empty { color: var(--muted); font-size: 13px; }
+.pair-t { font-size: 13px; color: var(--muted); }
+.pair-t b { color: var(--text); }

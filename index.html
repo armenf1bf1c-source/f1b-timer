@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="8">
+<meta name="f1b-build" content="9">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 </head>
 <body>
 <div id="app">
@@ -67,6 +67,12 @@
       <button class="dev missing" id="devTimer" data-kind="timer"></button>
       <button class="dev missing" id="devPult" data-kind="pult"></button>
     </div>
+    <div class="card id-box" id="idBox">
+      <div class="id-h">Мои номера <small>таймер 0T…, пульт 0P… — написаны на плате</small></div>
+      <div class="id-chips" id="idChips"></div>
+      <div class="id-add"><input id="idIn" class="mono" maxlength="5" placeholder="0T000" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chipbtn acc" id="idAdd">Добавить</button></div>
+    </div>
+    <div class="card id-box" id="pairBox" hidden></div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
     <button class="btn-link" id="btAll" style="display:block;margin:6px auto 0">Не видно платы? Показать все устройства</button>
     <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
@@ -360,9 +366,9 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=8"></script>
-<script src="view3d.js?v=8"></script>
-<script src="timer.js?v=8"></script>
-<script src="live.js?v=8"></script>
+<script src="app.js?v=9"></script>
+<script src="view3d.js?v=9"></script>
+<script src="timer.js?v=9"></script>
+<script src="live.js?v=9"></script>
 </body>
 </html>
