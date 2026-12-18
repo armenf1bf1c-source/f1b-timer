@@ -16,6 +16,8 @@
 // ============================================================================
 (function () {
 'use strict';
+const dirShortR = (h) => ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'][Math.round(((h % 360) + 360) % 360 / 45) % 8];
+
 const F1B_UUID = {
   svc: 'f1b10000-7a6d-4f1b-9e3a-2c5d8e1f0a01',
   stat: 'f1b10001-7a6d-4f1b-9e3a-2c5d8e1f0a01',
@@ -587,6 +589,25 @@ const LIVE = {
       : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos ?? '—'}`;
     $('#tGps').textContent = `GPS ${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} спутн. · ` + (j.lora ? `пульт ${j.rssi} дБм` : 'пульт не слышно');
   },
+  // ---- КОМПАС (App_v12): телефон лежит на плате -> "north N": плата подгоняет свой север под телефон
+  cmpShow() {
+    const on = (k) => this.L[k].state === 'on' && this.L[k].data;
+    $('#cmpBox').hidden = !on('timer') && !on('pult');
+    const f = (h) => (h != null ? `${Math.round(h)}° ${dirShortR(h)}` : 'нет компаса');
+    $('#cmpP').textContent = GEO.hdg != null ? f(GEO.hdg) : 'включится по «Сверить»';
+    $('#cmpRowT').hidden = !on('timer'); $('#cmpRowP').hidden = !on('pult');
+    if (on('timer')) { const j = this.L.timer.data; $('#cmpT').textContent = f(j.myhdg ?? j.hdg); }
+    if (on('pult')) $('#cmpPu').textContent = f(this.L.pult.data.myhdg);
+  },
+  async cmpSync(k) {
+    if (!GEO.cOn) { await GEO.compass(); await new Promise((r) => setTimeout(r, 900)); }
+    if (GEO.hdg == null) { toast('Компас телефона не отвечает'); return; }
+    const want = Math.round(GEO.hdg), name = k === 'timer' ? 'Таймер' : 'Пульт';
+    try {
+      const { r } = await this.L[k].send('north ' + want);
+      $('#cmpMsg').textContent = /^north ok/.test(r) ? `${name} сверен с телефоном: ${want}° ✓` : `${name}: ${r.replace(/^north no:?\s*/, '')}`;
+    } catch (e) { $('#cmpMsg').textContent = name + ': ' + e.message; }
+  },
   // ---- СЕРВО ВЖИВУЮ: экран "Серво" -> таймер ("srv N", только на земле - решает таймер)
   srv: { want: -1, sent: -1, busy: false, at: 0, on: false, no: false },
   servoTo(u) {
@@ -658,7 +679,7 @@ function mockDevice(kind, want) {
     const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
-      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), ...(kind === 'pult' ? { age: 0.4 } : {}) });
+      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...(kind === 'pult' ? { age: 0.4 } : {}) });
   };
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
@@ -683,6 +704,7 @@ function mockDevice(kind, want) {
         }
         if (cmd === 'pget') { rep('p ' + (window.mockProg || '20,450,3400,3500,4000,5000,6000,9000,18100;220,370,520,670,600,600,600,600,820;271;1,0,0')); return; }
         if (cmd.startsWith('pset ')) { window.mockProg = cmd.slice(5); rep(window.mockGround === false ? 'pset no: таймер не на земле' : 'pset ok'); return; }
+        if (cmd.startsWith('north ')) { (window.mockHdg = window.mockHdg || {})[kind] = +cmd.slice(6); rep('north ok ' + cmd.slice(6)); return; }
         rep(cmd === 'ping' ? 'pong' : cmd === 'beep' ? 'beep ok' : 'unknown');
       };
       c.writeValueWithoutResponse = c.writeValue;
@@ -724,6 +746,8 @@ function mockDevice(kind, want) {
     m.addEventListener('click', () => LIVE.openMap());
     $('#tMenu').prepend(m);
     $('#tBeep').addEventListener('click', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? 'Таймер пискнул ✓' : 'Ответ: ' + r)));
+    $('#cmpBox').addEventListener('click', (e) => { const b = e.target.closest('[data-cmp]'); if (b) LIVE.cmpSync(b.dataset.cmp); });
+    setInterval(() => { if ($('#scr-pick').classList.contains('active')) LIVE.cmpShow(); }, 500);
     $('#tPing').addEventListener('click', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? `Связь есть ✓ ответ за ${ms} мс` : 'Ответ: ' + r)));
     $('#dialArrow').parentElement.addEventListener('click', () => GEO.compass());
     $('#distS').addEventListener('click', () => GEO.compass());

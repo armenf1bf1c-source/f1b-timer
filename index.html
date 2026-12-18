@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="11">
+<meta name="f1b-build" content="12">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,10 +44,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="app.css?v=12">
 </head>
 <body>
 <div id="app">
+  <!-- заставка «Термик 3D» (App_v12): нажатие - пропустить -->
+  <div id="splash"><canvas id="splashCv"></canvas><div class="sp-txt"><div class="sp-word">LOLIT</div><div class="sp-sub">F1B · ТАЙМЕР</div></div></div>
 
   <!-- ===================== 1. ВЫБОР УСТРОЙСТВА ===================== -->
   <section id="scr-pick" class="screen active">
@@ -73,6 +75,14 @@
       <div class="id-add"><input id="idIn" class="mono" maxlength="5" placeholder="0T000" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="chipbtn acc" id="idAdd">Добавить</button></div>
     </div>
     <div class="card id-box" id="pairBox" hidden></div>
+    <!-- компас платы против компаса телефона (App_v12) -->
+    <div class="card t-cmp" id="cmpBox" hidden>
+      <div class="id-h">Компас <small>телефон лежит на плате, верх телефона — к верху экрана платы</small></div>
+      <div class="t-cmp-row"><span>Телефон</span><b id="cmpP">—</b></div>
+      <div class="t-cmp-row" id="cmpRowT"><span>Таймер</span><b id="cmpT">—</b><button class="chipbtn acc" data-cmp="timer">Сверить</button></div>
+      <div class="t-cmp-row" id="cmpRowP"><span>Пульт</span><b id="cmpPu">—</b><button class="chipbtn acc" data-cmp="pult">Сверить</button></div>
+      <div class="t-sub" id="cmpMsg">Подальше от компьютера, телефона-зарядки и железа. Сначала откалибруй плату (держи BOOT на экране «Компас»).</div>
+    </div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
     <button class="btn-link" id="btAll" style="display:none;margin:6px auto 0">Не нашлась? Показать все платы F1B</button>
     <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
@@ -361,14 +371,32 @@
   </div>
 
   <div class="overlay" id="connecting">
-    <div class="conn"><div class="conn-ico" id="connIco"></div><div class="conn-t" id="connT">Подключаюсь…</div><div class="conn-s" id="connS"></div></div>
+    <div class="conn"><canvas class="conn-cv" id="connCv"></canvas><div class="conn-ico" id="connIco"></div><div class="conn-t" id="connT">Подключаюсь…</div><div class="conn-s" id="connS"></div></div>
   </div>
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=11"></script>
-<script src="view3d.js?v=11"></script>
-<script src="timer.js?v=11"></script>
-<script src="live.js?v=11"></script>
+<script src="app.js?v=12"></script>
+<script src="view3d.js?v=12"></script>
+<script src="timer.js?v=12"></script>
+<script src="live.js?v=12"></script>
+<script src="intro3d.js?v=12"></script>
+<script>
+  // заставка при открытии и термик, пока идёт подключение
+  (function () {
+    const sp = document.getElementById('splash');
+    let stop = thermal3d(document.getElementById('splashCv'), {});
+    const hide = () => { if (!sp.classList.contains('gone')) { sp.classList.add('gone'); setTimeout(() => { stop(); sp.remove(); }, 450); } };
+    setTimeout(hide, 2900);
+    sp.addEventListener('click', hide);
+    const ov = document.getElementById('connecting');
+    let stopC = null;
+    new MutationObserver(() => {
+      const on = ov.classList.contains('show');
+      if (on && !stopC) stopC = thermal3d(document.getElementById('connCv'), { loop: true });
+      if (!on && stopC) { stopC(); stopC = null; }
+    }).observe(ov, { attributes: true, attributeFilter: ['class'] });
+  })();
+</script>
 </body>
 </html>

@@ -463,3 +463,21 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .id-empty { color: var(--muted); font-size: 13px; }
 .pair-t { font-size: 13px; color: var(--muted); }
 .pair-t b { color: var(--text); }
+
+/* ------------------------------ App_v12: заставка «Термик 3D» ------------------- */
+#splash { position: absolute; inset: 0; z-index: 3000; background: var(--bg); display: flex; flex-direction: column; align-items: center; justify-content: center;
+          transition: opacity .45s ease; }
+#splash.gone { opacity: 0; pointer-events: none; }
+#splashCv { width: min(92vw, 420px); height: min(70vw, 320px); }
+.sp-txt { text-align: center; margin-top: 6px; opacity: 0; animation: spIn .6s ease-out 1.5s forwards; }
+.sp-word { font: 700 34px/1 var(--font-c); letter-spacing: .34em; margin-right: -.34em; color: var(--text); }
+.sp-sub { font: 600 12px/1 var(--font-c); letter-spacing: .5em; margin-right: -.5em; color: var(--acc); margin-top: 12px; }
+@keyframes spIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.conn-cv { width: 260px; height: 190px; display: block; margin: 0 auto 6px; }
+.conn-ico { display: none; }
+.t-cmp { margin-top: 12px; display: grid; gap: 8px; }
+.t-cmp-row { display: flex; align-items: center; gap: 10px; }
+.t-cmp-row b { margin-left: auto; }
+.t-cmp-row[hidden] { display: none; }
+.t-cmp-row span { color: var(--muted); }
+.t-cmp-row b { font: 700 20px/1 var(--font-c); }
