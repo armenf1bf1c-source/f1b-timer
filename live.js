@@ -388,7 +388,9 @@ const LIVE = {
     $('#phState').textContent = 'Подключён';
     $('#phSub').textContent = j.lora ? `таймер ${j.tid || ''} · LoRa ${j.rssi} дБм` : 'таймер не слышно по радио';
     const h = j.myhdg;
-    const gps = j.pfx ? 'GPS пульта есть' : 'у пульта нет GPS — место берёт у телефона';
+    // у пульта свой GPS: psat - сколько спутников он видит
+    const gps = j.pfx ? `GPS пульта: место есть${j.psat ? ' · ' + j.psat + ' спутн.' : ''}`
+      : `GPS пульта ищет спутники${j.psat ? ' (' + j.psat + ')' : ''} — пока место берёт у телефона`;
     $('#phGps').textContent = (h != null && h >= 0 ? `компас ${Math.round(h)}° ${dirShortR(h)} · ` : '') + gps;
   },
 
@@ -519,10 +521,10 @@ const LIVE = {
     // модель
     const timerHeard = lk.kind === 'timer' || pj.lora;
     has(mk.model, !!m && VIS.model);
-    // пульт: по своему GPS (у пульта-стенда GPS нет - тогда не рисую)
+    // пульт: по своему GPS (пока у GPS пульта нет места - не рисую)
     const pp = this.L.pult.state !== 'off' && pj.pfx && pj.pla ? [pj.pla, pj.plo] : null;
     has(mk.pult, !!pp && VIS.pult); if (pp) mk.pult.setLatLng(pp);
-    $('#visSubP').textContent = pp ? 'по GPS пульта' : this.L.pult.state === 'off' ? 'пульт не подключён' : 'у пульта нет GPS — не на карте';
+    $('#visSubP').textContent = pp ? 'по GPS пульта' : this.L.pult.state === 'off' ? 'пульт не подключён' : `GPS пульта ищет спутники${pj.psat ? ' (' + pj.psat + ')' : ''}`;
     $('#visSubM').textContent = m ? 'самолёт по GPS таймера' : 'у модели ещё нет места';
     if (m) {
       mk.model.setLatLng(m);
@@ -767,7 +769,7 @@ function mockDevice(kind, want) {
     const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
-      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4, tid: '0T000', ...(window.mockPultGps ? { pfx: 1, pla: +(s.lat - 0.0006).toFixed(6), plo: +(s.lon - 0.0004).toFixed(6) } : {}) } : {}) });
+      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4, tid: '0T000', psat: window.mockPultGps ? 8 : 3, ...(window.mockPultGps ? { pfx: 1, pla: +(s.lat - 0.0006).toFixed(6), plo: +(s.lon - 0.0004).toFixed(6) } : {}) } : {}) });
   };
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
