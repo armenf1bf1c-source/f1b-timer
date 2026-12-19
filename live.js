@@ -202,6 +202,9 @@ const GEO = {
   start() {
     if (this.watch !== null) return;
     if (MOCK) { this.watch = 1; this.pos = moveM(FIELD, -22, -14); this.acc = 4; this.hdg = 35; S.me = this.pos; return; }
+    // v16: компас телефона - сразу (где можно) или по первому нажатию на экран
+    if (!(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) this.compass(true);
+    else document.addEventListener('click', () => this.compass(true), { once: true, capture: true });
     if (!navigator.geolocation) { this.err = 'нет GPS в браузере'; return; }
     this.watch = navigator.geolocation.watchPosition((p) => {
       const first = !this.pos;
@@ -213,12 +216,14 @@ const GEO = {
     { enableHighAccuracy: true, maximumAge: 1000, timeout: 30000 });
   },
   // компас: на iPhone нужно разрешение, и только по нажатию
-  async compass() {
+  async compass(quiet) {
     if (this.cOn) return;
+    // v16: без разрешения (Android) - включаем сразу; на iPhone - по первому нажатию
+    const ask = typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function';
     try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+      if (ask) {
         const r = await DeviceOrientationEvent.requestPermission();
-        if (r !== 'granted') { toast('Компас не разрешён'); return; }
+        if (r !== 'granted') { if (!quiet) toast('Компас не разрешён'); return; }
       }
       const h = (e) => {
         if (e.webkitCompassHeading != null) this.hdg = e.webkitCompassHeading;
@@ -226,8 +231,8 @@ const GEO = {
       };
       window.addEventListener('deviceorientationabsolute', h, true);
       window.addEventListener('deviceorientation', h, true);
-      this.cOn = true; toast('Компас включён');
-    } catch (e) { toast('Компас недоступен'); }
+      this.cOn = true; if (!quiet) toast('Компас включён');
+    } catch (e) { if (!quiet) toast('Компас недоступен'); }
   },
   heading() { return this.hdg != null ? this.hdg : this.gpsHdg; },
 };
@@ -561,8 +566,10 @@ const LIVE = {
     $('#distS').innerHTML = !m ? 'у модели ещё нет места по GPS' : !me ? (GEO.err === 'denied' ? 'телефону не разрешён GPS' : 'жду GPS телефона…')
       : near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>'
       : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>` + (h == null ? ' · <u>компас: нажми на стрелку</u>' : '');
+    $('.dial-cap').textContent = h == null ? 'нажми — компас' : 'куда идти';
     $('#dist').style.color = near ? 'var(--ok)' : '';
     $('#dialArrow').style.transform = `rotate(${b == null ? 0 : b - (h || 0)}deg)`;
+    NAV = { d, b, near };
     $('#dialArrow').style.opacity = b == null ? 0.25 : 1;
     $('#mAlt').innerHTML = j.balt != null && timerHeard ? `${Math.round(j.balt)}<small>м</small>` : '—';
     $('#mVs').innerHTML = timerHeard && j.balt != null ? `${comma(this.vs)}<small>м/с</small>` : '—';
@@ -755,7 +762,7 @@ const LIVE = {
 //  ПРИДУМАННЫЕ ПЛАТЫ ДЛЯ ПРОВЕРКИ НА КОМПЬЮТЕРЕ (?mock=1)
 //  Строки JSON как у настоящих плат; уведомление режется до 182 байт, как на iPhone.
 // ============================================================================
-window.LIVE = LIVE;                                    // наружу - для app.js и view3d.js
+window.LIVE = LIVE; window.GEO = GEO;                                    // наружу - для app.js и view3d.js
 
 function fmtAgo(s) { return s < 60 ? s + ' с' : s < 3600 ? Math.round(s / 60) + ' мин' : Math.round(s / 3600) + ' ч'; }
 

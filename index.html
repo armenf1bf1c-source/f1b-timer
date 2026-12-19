@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="15">
+<meta name="f1b-build" content="16">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=15">
+<link rel="stylesheet" href="app.css?v=16">
 </head>
 <body>
 <div id="app">
@@ -127,6 +127,33 @@
       <button class="fab txt b3d" id="btn3d" aria-label="3D-вид">3D</button>
       <button class="fab" id="btnLayers" aria-label="Слои карты"></button>
       <button class="fab" id="btnOffline" aria-label="Карта без интернета"></button>
+      <!-- v16: показать / спрятать модель и пульт прямо на карте (телефон виден всегда) -->
+      <button class="fab visfab" data-vis="model" id="vfM" aria-label="Модель на карте"></button>
+      <button class="fab visfab" data-vis="pult" id="vfP" aria-label="Пульт на карте"></button>
+    </div>
+
+    <!-- v16: экран «Идти к модели» - большая стрелка по компасу телефона -->
+    <div class="guide" id="guide">
+      <div class="g-head"><button class="fab sm" id="gX" aria-label="Закрыть"></button><span>Идти к модели</span></div>
+      <div class="g-dist"><b class="num" id="gDist">—</b><small id="gDistU"></small></div>
+      <div class="g-sub" id="gSub">до модели</div>
+      <div class="g-ring">
+        <svg viewBox="0 0 220 220">
+          <circle cx="110" cy="110" r="100" fill="#181D26" stroke="#343D4C" stroke-width="2"/>
+          <g id="gRose">
+            <text x="110" y="30" text-anchor="middle" fill="#F87171" font-size="20" font-weight="700">С</text>
+            <text x="194" y="117" text-anchor="middle" fill="#8C97A6" font-size="16" font-weight="700">В</text>
+            <text x="110" y="203" text-anchor="middle" fill="#8C97A6" font-size="16" font-weight="700">Ю</text>
+            <text x="26" y="117" text-anchor="middle" fill="#8C97A6" font-size="16" font-weight="700">З</text>
+          </g>
+          <g id="gArrow"><path d="M110 38 L146 128 L110 110 L74 128 Z" fill="#FFC928"/><path d="M110 110 L146 128 L110 180 L74 128 Z" fill="#FFC928" opacity=".15"/></g>
+          <circle cx="110" cy="110" r="7" fill="#0A0D12"/>
+        </svg>
+        <i class="g-top"></i>
+      </div>
+      <div class="g-say" id="gSay">—</div>
+      <div class="g-hint" id="gHint">Держи телефон ровно, экраном вверх, верхом вперёд</div>
+      <button class="chipbtn acc" id="gCmp">Включить компас телефона</button>
     </div>
 
     <div class="pop glass" id="popLayers">
@@ -141,6 +168,7 @@
 
     <div class="sheet" id="sheet">
       <div class="map-tools">
+        <button class="fab txt go" id="btnGo">Идти к модели</button>
         <button class="fab" id="btnMe" aria-label="Где я"></button>
         <button class="fab" id="btnFit" aria-label="Показать всё"></button>
         <button class="fab on" id="btnModel" aria-label="Следить за моделью"></button>
@@ -472,11 +500,11 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=15"></script>
-<script src="view3d.js?v=15"></script>
-<script src="timer.js?v=15"></script>
-<script src="live.js?v=15"></script>
-<script src="intro3d.js?v=15"></script>
+<script src="app.js?v=16"></script>
+<script src="view3d.js?v=16"></script>
+<script src="timer.js?v=16"></script>
+<script src="live.js?v=16"></script>
+<script src="intro3d.js?v=16"></script>
 <script>
   // заставка при открытии и термик, пока идёт подключение
   (function () {

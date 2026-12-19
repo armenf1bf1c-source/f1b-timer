@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 15;
+const BUILD = 16;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -128,6 +128,51 @@ const PHASE = {
 
 // ---------------------------- экраны ----------------------------------------
 function show(id) { $$('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
+// ============================================================================
+//  v16: ЭКРАН «ИДТИ К МОДЕЛИ». NAV {d, b, near} заполняют render() (демо и живой).
+//  Стрелка = направление на модель минус куда смотрит телефон (компас телефона).
+//  Без компаса - стрелка от севера (буква С сверху) и подсказка «иди на ЮВ».
+// ============================================================================
+let NAV = { d: null, b: null, near: false };
+const GUIDE = {
+  on: false, buzzed: false,
+  open() {
+    if (window.GEO && MODE === 'real') GEO.compass(true);   // нажатие - можно спросить разрешение
+    this.on = true; this.buzzed = false; $('#guide').classList.add('show'); this.tick();
+  },
+  close() { this.on = false; $('#guide').classList.remove('show'); },
+  hdg() { return MODE === 'real' ? (window.GEO ? GEO.heading() : null) : S.meHdg; },
+  tick() {
+    if (!this.on) return;
+    requestAnimationFrame(() => this.tick());
+    const { d, b, near } = NAV, h = this.hdg();
+    const [dv, du] = d != null ? fmtDist(d) : ['—', ''];
+    $('#gDist').textContent = dv; $('#gDistU').textContent = du;
+    $('#gDist').style.color = near ? 'var(--ok)' : '';
+    $('#gCmp').style.display = MODE === 'real' && h == null ? '' : 'none';
+    if (b == null) {
+      $('#gArrow').style.opacity = .2; $('#gSay').textContent = $('#distS').textContent || 'Жду место модели и телефона';
+      $('#gSub').textContent = ''; return;
+    }
+    $('#gArrow').style.opacity = 1;
+    $('#gSub').textContent = `модель на ${dirName(b)} · ${Math.round(b)}°`;
+    if (h == null) {                                       // компаса нет - всё от севера
+      $('#gRose').style.transform = 'rotate(0deg)'; $('#gArrow').style.transform = `rotate(${b}deg)`;
+      $('#gSay').textContent = near ? 'Модель рядом — смотри вокруг' : `Иди на ${dirName(b)}`;
+      $('#gHint').textContent = 'Компас телефона выключен: стрелка показывает от севера (С сверху).';
+      return;
+    }
+    const rel = ((b - h) % 360 + 540) % 360 - 180;          // -180..180: + направо, - налево
+    $('#gRose').style.transform = `rotate(${-h}deg)`; $('#gArrow').style.transform = `rotate(${rel}deg)`;
+    const a = Math.abs(Math.round(rel));
+    $('#gSay').textContent = near ? 'Модель рядом — смотри вокруг'
+      : a <= 15 ? 'Иди прямо ↑' : a >= 150 ? 'Развернись назад' : rel > 0 ? `Поверни направо на ${a}°` : `Поверни налево на ${a}°`;
+    $('#gSay').style.color = near ? 'var(--ok)' : a <= 15 ? 'var(--acc)' : '';
+    $('#gHint').textContent = 'Держи телефон ровно, экраном вверх, верхом вперёд. Иди туда, куда показывает стрелка.';
+    if (near && !this.buzzed && navigator.vibrate) { navigator.vibrate([200, 100, 200]); this.buzzed = true; }
+  },
+};
+
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
@@ -336,6 +381,7 @@ function render() {
   $('#distS').innerHTML = near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>' : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>`;
   $('#dist').style.color = near ? 'var(--ok)' : '';
   $('#dialArrow').style.transform = `rotate(${b - S.meHdg}deg)`;
+  NAV = { d, b, near };
   $('#mAlt').innerHTML = `${Math.round(s.alt)}<small>м</small>`;
   $('#mVs').innerHTML = s.phase === 'ground' || s.phase === 'landed' ? '0<small>м/с</small>' : `${comma(s.vs)}<small>м/с</small>`;
   $('#mVs').style.color = s.vs > 0.2 ? 'var(--ok)' : s.vs < -1.5 ? 'var(--bad)' : '';
@@ -539,11 +585,15 @@ function bind() {
   phubBind();
   // что видно на карте
   $('#visIcoM').innerHTML = I.plane; $('#visIcoP').innerHTML = I.pult;
-  $$('.vis[data-vis]').forEach((b) => {
-    b.classList.toggle('on', VIS[b.dataset.vis]);
+  $('#vfM').innerHTML = I.plane; $('#vfP').innerHTML = I.pult;
+  const visSync = () => $$('[data-vis]').forEach((x) => { x.classList.toggle('on', x.classList.contains('vis') && VIS[x.dataset.vis]); x.classList.toggle('off', !VIS[x.dataset.vis]); });
+  visSync();
+  $$('[data-vis]').forEach((b) => {
     b.addEventListener('click', (e) => {
       e.stopPropagation();
-      VIS[b.dataset.vis] = !VIS[b.dataset.vis]; b.classList.toggle('on', VIS[b.dataset.vis]);
+      const k = b.dataset.vis;
+      VIS[k] = !VIS[k]; visSync();
+      toast((k === 'model' ? 'Модель' : 'Пульт') + (VIS[k] ? ' — видно на карте' : ' — спрятан с карты'));
       try { localStorage.setItem('f1b.vis', JSON.stringify(VIS)); } catch (er) { /* пусто */ }
       if (MODE === 'real') LIVE.render(); else render();
     });
@@ -571,6 +621,10 @@ function bind() {
   $('#btnModel').addEventListener('click', () => { const p = modelPos(); if (!p) { toast('Модель ещё без GPS'); return; } setFollow(true); map.setView(p, Math.max(map.getZoom(), 16.5)); });
   $('#btnMe').addEventListener('click', () => { if (!S.me) { toast('Жду GPS телефона'); return; } setFollow(false); map.setView(S.me, Math.max(map.getZoom(), 17)); });
   $('#btnFit').addEventListener('click', () => { setFollow(false); fitAll(); });
+  $('#btnGo').addEventListener('click', () => GUIDE.open());
+  $('.dial').addEventListener('click', () => GUIDE.open());
+  $('#gX').innerHTML = I.back; $('#gX').addEventListener('click', () => GUIDE.close());
+  $('#gCmp').addEventListener('click', () => { if (window.GEO) GEO.compass(); });
 
   $('#handle').addEventListener('click', () => { $('#sheet').classList.toggle('open'); sheetSize(); });
   let y0 = null;

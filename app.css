@@ -536,3 +536,27 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .fwd { animation: fwd 4s ease-in-out infinite; }
 @keyframes fwd { 0%, 45% { opacity: .25; } 60%, 100% { opacity: 1; } }
 .pl-prop { animation: none; }
+
+/* v16: модель / пульт на карте - кнопки сбоку */
+.fab.visfab { color: var(--acc); position: relative; }
+.fab.visfab svg { width: 24px; height: 24px; }
+.fab.visfab.off { color: var(--muted); opacity: .55; }
+.fab.visfab.off::after { content: ""; position: absolute; left: 9px; right: 9px; top: 50%; height: 2.5px; background: var(--bad); border-radius: 2px; transform: rotate(-45deg); }
+#scr-pult.mode3d .visfab { display: none; }
+.fab.txt.go { background: var(--acc); color: var(--acc-ink); border-color: var(--acc); }
+/* v16: экран «Идти к модели» */
+.guide { position: absolute; inset: 0; z-index: 1500; background: #0A0D12; display: none; flex-direction: column; align-items: center;
+  padding: calc(14px + var(--safe-t)) 18px 24px; }
+.guide.show { display: flex; }
+.g-head { align-self: stretch; display: flex; align-items: center; gap: 12px; font: 700 18px var(--font-c); }
+.g-dist { margin-top: 18px; display: flex; align-items: baseline; gap: 6px; }
+.g-dist b { font: 700 64px/1 var(--font-c); }
+.g-dist small { font: 600 22px var(--font-c); color: var(--muted); }
+.g-sub { color: var(--muted); font-size: 15px; margin-top: 4px; text-align: center; }
+.g-ring { position: relative; width: min(78vw, 330px); aspect-ratio: 1; margin: 18px 0 10px; }
+.g-ring svg { width: 100%; height: 100%; display: block; }
+.g-ring #gRose, .g-ring #gArrow { transform-origin: 110px 110px; transition: transform .25s linear; }
+.g-top { position: absolute; left: 50%; top: -10px; width: 0; height: 0; margin-left: -8px; border: 8px solid transparent; border-top: 12px solid var(--text); }
+.g-say { font: 700 26px var(--font-c); text-align: center; min-height: 32px; }
+.g-hint { color: var(--muted); font-size: 13.5px; text-align: center; margin-top: 8px; max-width: 320px; }
+#gCmp { margin-top: 14px; }
