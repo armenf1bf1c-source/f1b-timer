@@ -88,7 +88,7 @@ class Link {
     if (j.id && this.expect && j.id !== this.expect) {       // подключилась не та плата - отключаюсь
       const want = this.expect; this.expect = '';
       this.close(); LIVE.err = `Это плата ${j.id}, а нужна ${want}. Проверь номер.`; toast('Не тот номер: ' + j.id);
-      if (!$('#scr-pick').classList.contains('active')) $('#' + (this.kind === 'pult' ? 'pBack' : 'tBack')).click();   // назад к выбору
+      if (!$('#scr-pick').classList.contains('active')) $('#' + (this.kind === 'pult' ? 'phBack' : 'tBack')).click();   // назад к выбору
       LIVE.cards();
       return;
     }
@@ -366,7 +366,31 @@ const LIVE = {
       if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
   },
-  openKind(k) { if (k === 'pult') this.openMap(); else this.openTimer(); },
+  openKind(k) { if (k === 'pult') { openPHub(); } else this.openTimer(); },
+  // ---- главная пульта (App_v14)
+  renderPHub() {
+    const l = this.L.pult, j = l.data || {};
+    $('#phTag').style.display = 'none';
+    $('#phChipN').textContent = l.short || '—';
+    $('#phDot').className = 'dot ' + (l.fresh ? 'ok' : '');
+    $('#phDot').style.background = l.fresh ? '' : 'var(--warn)';
+    if (l.state === 'off') {
+      $('#phState').textContent = 'Не подключён'; $('#phSub').textContent = 'назад → нажми «Пульт»'; $('#phGps').textContent = '';
+      $('#phPct').textContent = '—'; $('#phRing').setAttribute('stroke-dasharray', '0 252'); return;
+    }
+    if (l.state === 'lost') { $('#phState').textContent = 'Нет связи'; $('#phSub').textContent = 'переподключаю…'; }
+    if (j.bat != null) {
+      $('#phPct').textContent = j.bat + '%';
+      $('#phRing').setAttribute('stroke-dasharray', `${(j.bat / 100 * 251.3).toFixed(1)} 252`);
+      $('#phRing').setAttribute('stroke', j.bat > 40 ? '#34D399' : j.bat > 20 ? '#FB923C' : '#F87171');
+    }
+    if (l.state !== 'on' || !l.data) return;
+    $('#phState').textContent = 'Подключён';
+    $('#phSub').textContent = j.lora ? `таймер ${j.tid || ''} · LoRa ${j.rssi} дБм` : 'таймер не слышно по радио';
+    const h = j.myhdg;
+    const gps = j.pfx ? 'GPS пульта есть' : 'у пульта нет GPS — место берёт у телефона';
+    $('#phGps').textContent = (h != null && h >= 0 ? `компас ${Math.round(h)}° ${dirShortR(h)} · ` : '') + gps;
+  },
 
   // ---------------- события связи
   onState(k) {
@@ -380,12 +404,14 @@ const LIVE = {
     if (l.state === 'lost') toast(KIND[k].t + ': связь потеряна');
     if ($('#scr-pick').classList.contains('active')) this.cards();
     if ($('#scr-timer').classList.contains('active')) this.renderTimer();
+    if ($('#scr-phub').classList.contains('active')) this.renderPHub();
   },
   onData(k, j) {
     if (!this.L[k].pairAsked && j.id !== undefined) { this.L[k].pairAsked = true; setTimeout(() => this.pairCmd(k, 'pair'), 700); }
     if (k === 'timer' && !this.L.timer.progAsked) { this.L.timer.progAsked = true; setTimeout(() => this.progRead().catch(() => {}), 300); }
     if ($('#scr-pick').classList.contains('active')) this.card(k);
     if (k === 'timer' && $('#scr-timer').classList.contains('active')) this.renderTimer();
+    if (k === 'pult' && $('#scr-phub').classList.contains('active')) this.renderPHub();
     if (this.src().kind === k) this.trackPoint(j);
   },
 
@@ -436,7 +462,7 @@ const LIVE = {
     $('#demoBar').style.display = 'none';
     if (!this.mapReady) {
       this.mapReady = true;
-      for (const m of [mk.start, mk.dt, mk.model, mk.me, lineLbl]) if (map.hasLayer(m)) map.removeLayer(m);
+      for (const m of [mk.start, mk.dt, mk.model, mk.me, mk.pult, lineLbl]) if (map.hasLayer(m)) map.removeLayer(m);
       line.setLatLngs([]);
       let prev = null; this.pts.forEach((p) => { this.drawPoint(p, prev); prev = p; });
       const c = this.model || GEO.pos;
@@ -492,7 +518,12 @@ const LIVE = {
     }
     // модель
     const timerHeard = lk.kind === 'timer' || pj.lora;
-    has(mk.model, !!m);
+    has(mk.model, !!m && VIS.model);
+    // пульт: по своему GPS (у пульта-стенда GPS нет - тогда не рисую)
+    const pp = this.L.pult.state !== 'off' && pj.pfx && pj.pla ? [pj.pla, pj.plo] : null;
+    has(mk.pult, !!pp && VIS.pult); if (pp) mk.pult.setLatLng(pp);
+    $('#visSubP').textContent = pp ? 'по GPS пульта' : this.L.pult.state === 'off' ? 'пульт не подключён' : 'у пульта нет GPS — не на карте';
+    $('#visSubM').textContent = m ? 'самолёт по GPS таймера' : 'у модели ещё нет места';
     if (m) {
       mk.model.setLatLng(m);
       const el = mk.model.getElement();
@@ -736,7 +767,7 @@ function mockDevice(kind, want) {
     const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
     return JSON.stringify({ ...base, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
-      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4 } : {}) });
+      lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4, tid: '0T000', ...(window.mockPultGps ? { pfx: 1, pla: +(s.lat - 0.0006).toFixed(6), plo: +(s.lon - 0.0004).toFixed(6) } : {}) } : {}) });
   };
   const dv = (s) => new DataView(enc.encode(s).buffer);
   const ch = (u) => {
@@ -801,7 +832,7 @@ function mockDevice(kind, want) {
     // таймер: карты НЕТ (карта - только у пульта, App_v13); пометка "демо" у разделов, которых ещё нет в прошивке
     $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
     $('#tBeep').addEventListener('click', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? 'Таймер пискнул ✓' : 'Ответ: ' + r)));
-    $('#pCal').addEventListener('click', () => LIVE.calOpen('pult'));
+    // (App_v14: калибровка пульта - в меню пульта)
     $('#cBack').innerHTML = I.back;
     $('#cBack').addEventListener('click', () => LIVE.calClose());
     $('#cGo').addEventListener('click', () => LIVE.calGo());

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="13">
+<meta name="f1b-build" content="14">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=13">
+<link rel="stylesheet" href="app.css?v=14">
 </head>
 <body>
 <div id="app">
@@ -120,7 +120,6 @@
       </div>
       <div class="netchip glass" id="netChip"></div>
       <div class="netchip glass" id="linkChip"></div>
-      <button class="netchip glass cal-chip" id="pCal">Компас пульта · калибровка</button>
       <div class="gps-why glass" id="gpsWhy"></div>
     </div>
 
@@ -134,6 +133,10 @@
       <div class="pop-t">Карта</div>
       <button class="lay" data-layer="sat"><span class="lay-th th-sat"></span><span>Спутник<small>снимки местности</small></span></button>
       <button class="lay" data-layer="dark"><span class="lay-th th-dark"></span><span>Схема<small>тёмная, дороги</small></span></button>
+      <div class="pop-t" style="margin-top:6px">Что видно на карте</div>
+      <button class="vis" data-vis="model"><span class="vis-ico" id="visIcoM"></span><span>Модель<small id="visSubM">самолёт по GPS таймера</small></span><i class="sw"></i></button>
+      <button class="vis" data-vis="pult"><span class="vis-ico" id="visIcoP"></span><span>Пульт<small id="visSubP">по GPS пульта</small></span><i class="sw"></i></button>
+      <div class="vis vis-me"><span class="vis-ico"><span class="me-dot"></span></span><span>Я — телефон<small>видно всегда</small></span></div>
     </div>
 
     <div class="sheet" id="sheet">
@@ -209,6 +212,28 @@
         <div class="store"><span id="oStore">В памяти: —</span><button class="link" id="oClear">Очистить</button></div>
       </div>
     </div>
+  </section>
+
+  <!-- ===================== 2а. ПУЛЬТ: ГЛАВНАЯ (App_v14) ===================== -->
+  <section id="scr-phub" class="screen page">
+    <div class="t-head">
+      <button class="fab sm" id="phBack" aria-label="Назад"></button>
+      <div class="devchip" style="background:var(--surf)"><span class="dot ok" id="phDot"></span><span>Пульт</span><span class="mono" id="phChipN">—</span></div>
+      <span class="demo-tag" id="phTag" style="margin-left:auto">ДЕМО</span>
+    </div>
+    <div class="card t-status">
+      <svg class="t-ring" viewBox="0 0 96 96">
+        <circle cx="48" cy="48" r="40" fill="none" stroke="#262D39" stroke-width="8"/>
+        <circle id="phRing" cx="48" cy="48" r="40" fill="none" stroke="#34D399" stroke-width="8" stroke-linecap="round" stroke-dasharray="251 252" transform="rotate(-90 48 48)"/>
+        <text id="phPct" x="48" y="54" text-anchor="middle" fill="#F2F4F7" font-family="Barlow Semi Condensed, Bahnschrift" font-weight="700" font-size="20">100%</text>
+      </svg>
+      <div>
+        <div class="t-big" id="phState">Подключён</div>
+        <div class="t-sub" id="phSub">таймер 0T000 · LoRa −34 дБм</div>
+        <div class="t-sub" id="phGps">компас 35° СВ</div>
+      </div>
+    </div>
+    <div class="menu" id="phMenu"></div>
   </section>
 
   <!-- ===================== 3. ТАЙМЕР: ГЛАВНАЯ ===================== -->
@@ -447,11 +472,11 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=13"></script>
-<script src="view3d.js?v=13"></script>
-<script src="timer.js?v=13"></script>
-<script src="live.js?v=13"></script>
-<script src="intro3d.js?v=13"></script>
+<script src="app.js?v=14"></script>
+<script src="view3d.js?v=14"></script>
+<script src="timer.js?v=14"></script>
+<script src="live.js?v=14"></script>
+<script src="intro3d.js?v=14"></script>
 <script>
   // заставка при открытии и термик, пока идёт подключение
   (function () {

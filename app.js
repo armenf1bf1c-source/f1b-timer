@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 13;
+const BUILD = 14;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -182,7 +182,7 @@ function connect(kind) {
   $('#connecting').classList.add('show');
   setTimeout(() => {
     $('#connecting').classList.remove('show');
-    if (kind === 'pult') openPult(); else show('scr-timer');
+    if (kind === 'pult') openPHub(); else show('scr-timer');
   }, 950);
 }
 
@@ -226,6 +226,7 @@ function initMap() {
   mk.me = L.marker(S.me || FIELD, { icon: divIcon('<div class="mk-me"><div class="mk-cone"></div><div class="mk-dot"></div></div>', '', [80, 80]), interactive: false, zIndexOffset: 500 }).addTo(map);
   mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + PLANE_SVG + '</div></div>', '', [52, 52]), zIndexOffset: 1000 }).addTo(map);
   mk.model.on('click', () => { $('#sheet').classList.add('open'); sheetSize(); });
+  mk.pult = L.marker(FIELD, { icon: divIcon('<div class="mk-pult">' + I.pult + '</div>', '', [40, 40]), interactive: false, zIndexOffset: 800 });
 
   map.on('dragstart', () => setFollow(false));
 }
@@ -293,7 +294,11 @@ function render() {
   const ph = PHASE[s.phase];
   if (s.i !== undefined) drawTrack(s.i); else drawTrack(-1);
 
-  // модель
+  // модель (можно спрятать: слои -> что видно)
+  const hasD = (x, on) => { if (on && !map.hasLayer(x)) x.addTo(map); if (!on && map.hasLayer(x)) map.removeLayer(x); };
+  hasD(mk.model, VIS.model);
+  // пульт: в демо он в руке, в паре метров от меня
+  hasD(mk.pult, VIS.pult); mk.pult.setLatLng([S.me[0] + 0.00002, S.me[1] + 0.00003]);
   mk.model.setLatLng(m);
   const el = mk.model.getElement();
   if (el) {
@@ -359,6 +364,29 @@ function render() {
       map.panTo([c.lat + m[0] - target.lat, c.lng + m[1] - target.lng], { animate: true, duration: 0.6 });
     }
   }
+}
+
+// ---- App_v14: что видно на карте (модель, пульт; я - всегда)
+const VIS = (() => { try { return Object.assign({ model: true, pult: true }, JSON.parse(localStorage.getItem('f1b.vis') || '{}')); } catch (e) { return { model: true, pult: true }; } })();
+
+// ---- App_v14: главная пульта - карта и калибровка компаса
+function openPHub() {
+  show('scr-phub');
+  if (MODE === 'real') LIVE.renderPHub(); else {
+    $('#phTag').style.display = ''; $('#phChipN').textContent = DEVS.pult.name.slice(-4);
+    $('#phState').textContent = 'Подключён'; $('#phSub').textContent = 'таймер на связи · ' + DEVS.pult.extra; $('#phGps').textContent = 'компас 35° СВ';
+  }
+}
+function phubBind() {
+  const items = [
+    { ico: I.plane, t: 'Карта — найти модель', s: 'Модель, пульт и я на карте, расстояние и направление', go: 'map' },
+    { ico: I.me, t: 'Компас пульта', s: 'Калибровка и сверка с телефоном', go: 'cal' },
+  ];
+  $('#phMenu').innerHTML = items.map((x) => `<button class="card mi" data-go="${x.go}"><span class="dev-ico">${x.ico}</span><span><div class="mi-t">${x.t}</div><div class="mi-s">${x.s}</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span></button>`).join('');
+  $$('#phMenu .mi').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.go === 'cal') { if (MODE === 'real') LIVE.calOpen('pult'); else toast('Калибровка — только с настоящим пультом'); return; }
+    if (MODE === 'real') LIVE.openMap(); else openPult();
+  }));
 }
 
 function openPult() {
@@ -505,7 +533,21 @@ function bind() {
   $('#devTimer').addEventListener('click', () => connect('timer'));
   $('#devPult').addEventListener('click', () => connect('pult'));
   $('#rescan').addEventListener('click', scan);
-  $('#pBack').addEventListener('click', () => { show('scr-pick'); scan(); });
+  $('#pBack').addEventListener('click', () => openPHub());
+  $('#phBack').innerHTML = I.back;
+  $('#phBack').addEventListener('click', () => { show('scr-pick'); scan(); });
+  phubBind();
+  // что видно на карте
+  $('#visIcoM').innerHTML = I.plane; $('#visIcoP').innerHTML = I.pult;
+  $$('.vis[data-vis]').forEach((b) => {
+    b.classList.toggle('on', VIS[b.dataset.vis]);
+    b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      VIS[b.dataset.vis] = !VIS[b.dataset.vis]; b.classList.toggle('on', VIS[b.dataset.vis]);
+      try { localStorage.setItem('f1b.vis', JSON.stringify(VIS)); } catch (er) { /* пусто */ }
+      if (MODE === 'real') LIVE.render(); else render();
+    });
+  });
   $('#tBack').addEventListener('click', () => { show('scr-pick'); scan(); });
 
   $('#v3full').innerHTML = I_FULL; $('#hudX').innerHTML = I_SMALL;

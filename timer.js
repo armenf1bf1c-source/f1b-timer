@@ -285,6 +285,7 @@ function renderGauge() {
   SALL.forEach((i) => {
     const s = { u: uOf(i), on: onOf(i) };
     if (!s.on && i !== SV.sel) return;
+    if (i >= PREP && i !== SV.sel) return;          // подготовка и готов - только когда их выбрали
     const same = placed.filter((v) => Math.abs(v - s.u) < 8).length;
     placed.push(s.u);
     const r = R + 25 + same * 24, [x, y] = gP(s.u, r), sel = i === SV.sel;

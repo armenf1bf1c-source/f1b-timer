@@ -486,8 +486,19 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .badge.gnd { background: rgba(96, 165, 250, .16); color: #60A5FA; }
 .chip-st.gnd .num { color: #60A5FA; }
 .li.gnd .li-v { color: #60A5FA; }
-.cal-chip { display: flex; cursor: pointer; color: var(--acc); font-weight: 600; border: 0; pointer-events: auto; font-family: inherit; }
-#scr-pult.mode3d .cal-chip { display: none; }
+/* App_v14: что видно на карте + пульт на карте */
+.vis { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; text-align: left; font-weight: 600; }
+.vis small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; }
+.vis-ico { width: 44px; height: 44px; border-radius: 10px; flex: none; display: grid; place-items: center; background: var(--surf2, #262D39); color: var(--text); }
+.vis-ico svg { width: 26px; height: 26px; }
+.vis .sw { margin-left: auto; width: 40px; height: 24px; border-radius: 12px; background: #343D4C; position: relative; flex: none; transition: background .2s; }
+.vis .sw::after { content: ''; position: absolute; left: 3px; top: 3px; width: 18px; height: 18px; border-radius: 50%; background: #F2F4F7; transition: left .2s; }
+.vis.on .sw { background: var(--acc); }
+.vis.on .sw::after { left: 19px; }
+.vis-me { cursor: default; }
+.me-dot { width: 16px; height: 16px; border-radius: 50%; background: #60A5FA; border: 3px solid #fff; box-shadow: 0 0 0 4px rgba(96,165,250,.3); }
+.mk-pult { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: rgba(15,18,24,.85); border: 2px solid #FFC928; color: #FFC928; box-shadow: 0 2px 6px rgba(0,0,0,.6); }
+.mk-pult svg { width: 26px; height: 26px; }
 .cal-card { margin-top: 12px; display: grid; gap: 10px; }
 .cal-h { font-weight: 700; font-size: 17px; display: flex; align-items: center; gap: 10px; }
 .cal-n { width: 26px; height: 26px; border-radius: 50%; background: var(--acc); color: #1A1400; display: grid; place-items: center; font-size: 14px; }
