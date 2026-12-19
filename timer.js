@@ -6,8 +6,8 @@
 //  Программа КАК В SIMPLICITY (App_v13, Timer_v16):
 //    команды 1..6 - время и положение серво, можно выключить (положение 0 в таймере),
 //    команда 7    - DT (всегда последняя),
-//    положение 8  - «Подготовка» (на земле: цепляем рычаги и лески),
-//    положение 9  - «Готов» (на земле, перед стартом).
+//    App_v17 (Армен): положений 8 и 9 НЕТ. 0° = таймер открыт (первый SET),
+//    второй SET - серво на команду 1 (винт). Команду 1 выключить нельзя.
 //  t - время от старта (сотые секунды), u - положение серво в ГРАДУСАХ 0..180.
 //  Каждое следующее включённое положение 1..7 БОЛЬШЕ предыдущего (просьба Армена).
 // ============================================================================
@@ -19,10 +19,11 @@ const clone = (o) => JSON.parse(JSON.stringify(o));
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Память телефона заполнена'); } };
 let PROG = load('f1b.prog3', clone(PROG_DEF));          // что на экране
+PROG.steps[0].on = true;                                // v17: команда 1 (винт) всегда включена
 let INTIMER = load('f1b.intimer3', clone(PROG_DEF));    // что сейчас в таймере (демо)
 const ST = () => PROG.steps;
 const stepName = (i) => (i === PREP ? 'Подготовка' : i === READY ? 'Готов' : i === LAST ? 'DT' : 'Команда ' + (i + 1));
-const canOff = (i) => i < LAST;                         // команды 1..6 можно выключить, DT - нет
+const canOff = (i) => i > 0 && i < LAST;                // команды 2..6 можно выключить; 1 (винт) и DT - нет
 // положение серво шага: 0..6 - команды, 7 - подготовка, 8 - готов
 const uOf = (i) => (i === PREP ? PROG.prep : i === READY ? PROG.ready : ST()[i].u);
 const onOf = (i) => (i >= PREP ? true : ST()[i].on);
@@ -161,7 +162,7 @@ function renderTimeline() {
 function stepSub(i, iss) {
   const s = ST()[i];
   if (iss[i]) return `<div class="li-s bad">${iss[i]}</div>`;
-  return `<div class="li-s">${s.on ? 'серво → ' + fmtU(s.u) : 'выключена'}</div>`;
+  return `<div class="li-s">${s.on ? 'серво → ' + fmtU(s.u) + (i === 0 ? ' · винт' : '') : 'выключена'}</div>`;
 }
 function renderProg() {
   const iss = progIssues(), S = ST();
@@ -169,11 +170,11 @@ function renderProg() {
       <span class="li-m"><div class="li-t">${i === LAST ? 'DT — время полёта' : stepName(i)}</div>${stepSub(i, iss)}</span>
       <span class="li-v num" ${i === LAST ? 'style="color:var(--bad)"' : ''}>${fmtT(s.t, i === LAST)}<small>${unitT(s.t, i === LAST)}</small></span>
       ${canOff(i) ? `<span class="sw ${s.on ? 'on' : ''}" data-sw="${i}"></span>` : '<span class="sw-ph"></span>'}</div>`).join('');
-  $('#pList').innerHTML += [PREP, READY].map((i) => `<div class="li gnd" data-g="${i}">${badge(i)}
-      <span class="li-m"><div class="li-t">${stepName(i)}</div><div class="li-s">${i === PREP ? 'на земле: цепляем рычаги и лески (SET)' : 'на земле: перед стартом (второй SET)'}</div></span>
-      <span class="li-v num">${fmtU(uOf(i))}</span><span class="sw-ph"></span></div>`).join('');
+  // v17: вместо положений 8 и 9 - подсказка, как взводить
+  $('#pList').innerHTML += `<div class="li gnd" data-info="1"><span class="badge gnd">0°</span>
+      <span class="li-m"><div class="li-t">Взвод на земле</div><div class="li-s">SET — серво 0° (таймер открыт, цепляем лески) · ещё SET — серво на команду 1 (винт), таймер выключится</div></span></div>`;
   $$('#pList .li').forEach((b) => b.addEventListener('click', (e) => {
-    if (b.dataset.g) { show('scr-servo'); selectStep(+b.dataset.g); return; }
+    if (b.dataset.info) return;
     const n = +b.dataset.n;
     if (e.target.closest('[data-sw]')) { toggleStep(n); renderProg(); } else editTime(n);
   }));
@@ -249,7 +250,7 @@ function renderModels() {
 //  или кнопками - положение шага меняется сразу, серво едет за ним.
 // ============================================================================
 const SV = { sel: 0, cur: ST()[0].u, live: true, undo: ST()[0].u, play: null, drag: false, key: '' };
-const SALL = [0, 1, 2, 3, 4, 5, 6, PREP, READY];         // все положения на экране серво
+const SALL = [0, 1, 2, 3, 4, 5, 6];                     // все положения на экране серво (v17: без 8 и 9)
 const G = { cx: 160, cy: 170, R: 110 };
 const gTh = (u) => (200 - u / UMAX * 220) * Math.PI / 180;              // 0..180 гр -> дуга 220°
 const gP = (u, r) => [G.cx + r * Math.cos(gTh(u)), G.cy - r * Math.sin(gTh(u))];
@@ -717,7 +718,7 @@ let fLast = performance.now();
 (function timerBind() {
   const items = [
     { ico: I.prog, t: 'Программа', s: 'Времена команд и DT, звук, код', go: 'scr-prog' },
-    { ico: I.servo, t: 'Серво вживую', s: 'Команды 1–7, подготовка, готов — в градусах', go: 'scr-servo' },
+    { ico: I.servo, t: 'Серво вживую', s: 'Команды 1–6 и DT — в градусах', go: 'scr-servo' },
     { ico: I.chart, t: 'Полёты', s: 'Записи, 3D, высота, скорость, температура', go: 'scr-flights' },
     { ico: I.me, t: 'Компас таймера', s: 'Калибровка и сверка с телефоном', go: 'cal' },
   ];

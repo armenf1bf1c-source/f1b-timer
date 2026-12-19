@@ -626,7 +626,7 @@ const LIVE = {
     if (l.state !== 'on' || !l.data) return;
     $('#tState').textContent = ST_NAME[j.st] || '—';
     $('#tSub').textContent = j.st === 4 ? `в полёте ${fmtTime(j.fly)} · до DT ${fmtTime(j.dt - j.fly)}`
-      : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos ?? '—'}`;
+      : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos === 0 ? 'открыт' : j.pos ?? '—'}`;
     $('#tGps').textContent = `GPS ${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} спутн. · ` + (j.lora ? `пульт ${j.rssi} дБм` : 'пульт не слышно');
   },
   // ---- КАЛИБРОВКА КОМПАСА (App_v13): экран scr-cal, для таймера и для пульта
@@ -726,7 +726,7 @@ const LIVE = {
     if (typeof servoWarn === 'function') servoWarn();
   },
   // ---- ПРОГРАММА: текст для таймера и обратно (формат - progToText в Timer_v16/timer.ino)
-  //   "t1..t7;u1..u9;sound,rb,blinker" - как Simplicity: 7 команд (7 = DT), 8 подготовка, 9 готов;
+  //   "t1..t7;u1..u9;sound,rb,blinker" - 7 команд (7 = DT); u8, u9 - старые, таймер их не использует (Timer_v19);
   //   положения в градусах 0..180, 0 = команда выключена.
   progText(P) {
     const S = P.steps;
