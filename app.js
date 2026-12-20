@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 19;
+const BUILD = 20;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -173,6 +173,13 @@ const GUIDE = {
   },
 };
 
+// опасное действие - только вторым нажатием в течение 3 с (DESIGN.md)
+const SURE = { k: null, t: 0 };
+function sure(key, what) {
+  if (SURE.k === key && Date.now() - SURE.t < 3000) { SURE.k = null; return true; }
+  SURE.k = key; SURE.t = Date.now(); toast(what + ' — ещё раз, чтобы подтвердить');
+  return false;
+}
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 1800);
@@ -183,7 +190,7 @@ function toast(msg) {
 // ============================================================================
 const DEVS = {
   timer: { title: 'Таймер', name: 'F1B-Timer-1B10', ico: I.timer, rssi: -52, bat: 84, state: 'Выключен · на земле', extra: 'DT 3:01', at: 900 },
-  pult:  { title: 'Пульт',  name: 'F1B-Pult-FD54',  ico: I.pult,  rssi: -44, bat: 100, state: 'Таймер на связи', extra: 'LoRa −34 дБм', at: 1500 },
+  pult:  { title: 'Пульт',  name: 'F1B-Pult-FD54',  ico: I.pult,  rssi: -44, bat: 100, state: 'Таймер на связи', extra: 'LoRa −34\u00a0дБм', at: 1500 },
 };
 const lvl = (r) => (r > -55 ? 4 : r > -67 ? 3 : r > -80 ? 2 : 1);
 function devCard(kind, found) {
@@ -198,7 +205,7 @@ function devCard(kind, found) {
         ? `<span class="i"><span class="bars l${lvl(d.rssi)}"><i></i><i></i><i></i><i></i></span>${d.rssi} дБм</span>
            <span class="i"><span class="batt"><i style="width:${d.bat}%"></i></span>${d.bat}%</span>
            <span class="i" style="color:var(--text)">${d.state}</span>`
-        : (S.scanning ? 'ищу…' : 'не найден — включи кнопкой WAKE')}</div>
+        : (S.scanning ? 'ищу…' : 'не найден')}</div>
     </div>
     <div class="dev-go">${I.go}</div>`;
 }
@@ -656,7 +663,7 @@ function bind() {
     }));
   }
   $('#oGo').addEventListener('click', offDownload);
-  $('#oClear').addEventListener('click', async () => { await caches.delete(TILE_CACHE); offStore(); toast('Карты удалены из памяти'); });
+  $('#oClear').addEventListener('click', async () => { if (!sure('oclear', 'Удалить карты из памяти')) return; await caches.delete(TILE_CACHE); offStore(); toast('Карты удалены из памяти'); });
 
   window.addEventListener('online', netState); window.addEventListener('offline', netState); netState();
   window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (typeof V3 !== 'undefined' && V3.ready) V3.resize(); });

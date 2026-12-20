@@ -104,6 +104,7 @@ function renderSync() {
   $('#pModel').innerHTML = `${PROG.name} <span style="opacity:.6">▾</span>`;
 }
 async function syncAct(act) {
+  if (act === 'send' && !sure('send', 'Отправить программу в таймер')) return;
   if (typeof MODE !== 'undefined' && MODE === 'real') {        // настоящий таймер по Bluetooth (Timer_v10)
     const l = LIVE.L.timer;
     if (l.state !== 'on') { toast('Сначала подключи таймер'); return; }
@@ -170,9 +171,6 @@ function renderProg() {
       <span class="li-m"><div class="li-t">${i === LAST ? 'DT — время полёта' : stepName(i)}</div>${stepSub(i, iss)}</span>
       <span class="li-v num" ${i === LAST ? 'style="color:var(--bad)"' : ''}>${fmtT(s.t, i === LAST)}<small>${unitT(s.t, i === LAST)}</small></span>
       ${canOff(i) ? `<span class="sw ${s.on ? 'on' : ''}" data-sw="${i}"></span>` : '<span class="sw-ph"></span>'}</div>`).join('');
-  // v17: вместо положений 8 и 9 - подсказка, как взводить
-  $('#pList').innerHTML += `<div class="li gnd" data-info="1"><span class="badge gnd">0°</span>
-      <span class="li-m"><div class="li-t">Взвод на земле</div><div class="li-s">SET — серво 0° (открыт, вставь штырьки) · ещё SET — команда 1 (винт) · держать SET — DT (закрыт) и спать · проснулся на DT: держать SET — снова 0°</div></span></div>`;
   $$('#pList .li').forEach((b) => b.addEventListener('click', (e) => {
     if (b.dataset.info) return;
     const n = +b.dataset.n;
@@ -235,12 +233,12 @@ function editTime(n) {
 function renderModels() {
   const M = load('f1b.models3', {});
   const names = Object.keys(M);
-  $('#mList').innerHTML = names.length ? names.map((n) => `<div class="li"><span class="badge acc" style="font-size:12px">${n.slice(0, 2)}</span>
+  $('#mList').innerHTML = names.length ? names.map((n) => `<div class="li"><span class="badge acc" style="font-size:15px">${n.slice(0, 2)}</span>
       <span class="li-m"><div class="li-t">${n}</div><div class="li-s">DT ${fmtT(M[n].steps[LAST].t, true)} · ${M[n].steps.filter((s) => s.on).length} шагов</div></span>
       <button class="chipbtn" data-open="${n}">Открыть</button><button class="chipbtn" data-del="${n}" style="color:var(--bad)">✕</button></div>`).join('')
     : '<div class="li"><span class="li-s">Пока нет сохранённых моделей</span></div>';
-  $$('#mList [data-open]').forEach((b) => b.addEventListener('click', () => { PROG = clone(M[b.dataset.open]); persist(); renderProg(); renderServo(); $('#mWin').classList.remove('show'); toast('Открыта ' + PROG.name + ' — отправь в таймер'); }));
-  $$('#mList [data-del]').forEach((b) => b.addEventListener('click', () => { delete M[b.dataset.del]; save('f1b.models3', M); renderModels(); }));
+  $$('#mList [data-open]').forEach((b) => b.addEventListener('click', () => { PROG = clone(M[b.dataset.open]); persist(); renderProg(); renderServo(); $('#mWin').classList.remove('show'); toast('Открыта ' + PROG.name); }));
+  $$('#mList [data-del]').forEach((b) => b.addEventListener('click', () => { if (!sure('mdel' + b.dataset.del, 'Удалить модель ' + b.dataset.del)) return; delete M[b.dataset.del]; save('f1b.models3', M); renderModels(); }));
   $('#mName').value = PROG.name;
 }
 
@@ -265,7 +263,7 @@ function svTarget() { return SV.play ? SV.play.u : uOf(SV.sel); }
 function renderGauge() {
   const { cx, cy, R } = G, S = ST();
   let g = `<defs>
-    <linearGradient id="gArc" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="280" y2="0"><stop offset="0" stop-color="#FF7A1A"/><stop offset=".55" stop-color="#FFC928"/><stop offset="1" stop-color="#FFE58A"/></linearGradient>
+    <linearGradient id="gArc" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="280" y2="0"><stop offset="0" stop-color="#FFC928" stop-opacity=".45"/><stop offset="1" stop-color="#FFC928"/></linearGradient>
     <radialGradient id="gBg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFC928" stop-opacity=".13"/><stop offset=".7" stop-color="#FFC928" stop-opacity=".03"/><stop offset="1" stop-color="#FFC928" stop-opacity="0"/></radialGradient>
     <linearGradient id="gHornF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBFCFE"/><stop offset="1" stop-color="#AEB7C4"/></linearGradient>
     <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C3542"/><stop offset="1" stop-color="#141920"/></linearGradient>
@@ -443,13 +441,17 @@ function servoWarn() {
   const w = $('#sWarn');
   if (!w) return;
   let t, c = '';
-  if (typeof MODE === 'undefined' || MODE !== 'real') t = 'Тяни пальцем по шкале — серво двигается сразу и положение сохраняется. Только на земле.';
-  else if (!svLink()) { t = 'Таймер не подключён — серво двигается только на экране. Подключи таймер в начале.'; c = 'var(--warn)'; }
-  else if (!SV.live) t = '«Вживую» выключено — серво на таймере стоит, меняются только цифры.';
-  else if (LIVE.srv.no) { t = 'Таймер не на земле (взведён или в полёте) — серво двигает только программа. FAI.'; c = 'var(--warn)'; }
-  else if (LIVE.srv.on) { t = '● Серво на таймере двигается вживую. Только на земле.'; c = '#34D399'; }
+  const real = typeof MODE !== 'undefined' && MODE === 'real', lock = real && svLink() && SV.live && !!LIVE.srv.no;
+  if (!real) t = 'Демо: серво только на экране.';
+  else if (!svLink()) { t = 'Таймер не подключён — серво только на экране.'; c = 'var(--warn)'; }
+  else if (!SV.live) t = '«Вживую» выключено — серво таймера стоит.';
+  else if (lock) { t = 'Таймер не на земле — серво заблокировано (FAI).'; c = 'var(--warn)'; }
+  else if (LIVE.srv.on) { t = 'Серво таймера двигается вживую.'; c = 'var(--ok)'; }
   else t = 'Связываюсь с серво таймера…';
   if (w.textContent !== t) { w.textContent = t; w.style.color = c; }
+  $('#sLive').classList.toggle('lock', lock);
+  $('#sPlay').classList.toggle('acc', !lock);
+  $('#scr-servo').classList.toggle('sv-lock', lock);
 }
 // серво на экране едет к цели со своей скоростью; настоящее серво таймера - команда "srv N" по Bluetooth
 let svLast = performance.now(), svWarnAt = 0;
@@ -514,9 +516,10 @@ function fmtDate(iso) {
   const d = new Date(iso), M = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   return `${d.getDate()} ${M[d.getMonth()]} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-function allFlights() { return [...FL, ...DEMO_FL]; }
+function allFlights() { return realTimer() ? FL : [...FL, ...DEMO_FL]; }   // демо-полёты - только в демо
 function renderFlights() {
   const L = allFlights();
+  if (!L.length) { $('#fList').innerHTML = '<div class="empty">Полётов пока нет</div>'; return; }
   $('#fList').innerHTML = L.map((f, k) => {
     const F = getFlight(f), st = stats(F);
     const [dv, du] = st.drift != null ? fmtDist(st.drift) : ['—', ''];
@@ -553,6 +556,82 @@ function parseCsv(text, name) {
   });
   const no = +(name.match(/(\d+)/) || [0, FL.length + 100])[1];
   return { no, date: new Date().toISOString(), file: name, pts, dtT: dtP ? dtP.t : null, land: landP ? landP.t : pts[pts.length - 1].t };
+}
+
+// ---- двоичный полёт из таймера (Timer_v32, rec.hpp: заголовок 32 байта + точки по 48 байт)
+function parseBin(buf, no, tid) {
+  const v = new DataView(buf);
+  if (buf.byteLength < 32 || String.fromCharCode(...new Uint8Array(buf, 0, 8)) !== 'F1BLOG01') return null;
+  const rs = v.getUint16(8, true) || 48, N = Math.floor((buf.byteLength - 32) / rs);
+  const y = v.getUint8(17), date = y !== 0xFF && y ? new Date(Date.UTC(2000 + y, v.getUint8(16) - 1, v.getUint8(15), v.getUint8(12), v.getUint8(13), v.getUint8(14))).toISOString() : new Date().toISOString();
+  const pts = [];
+  for (let i = 0; i < N; i++) {
+    const o = 32 + i * rs, fix = v.getUint8(o + 44), hd = v.getUint16(o + 24, true);
+    pts.push({ t: v.getUint32(o, true) / 1000, lat: fix ? v.getInt32(o + 4, true) / 1e7 : 0, lon: fix ? v.getInt32(o + 8, true) / 1e7 : 0,
+      gpsAlt: v.getInt32(o + 12, true) / 100, alt: v.getInt32(o + 16, true) / 100, spd: v.getUint16(o + 20, true) / 100,
+      hdg: hd !== 0xFFFF ? hd / 100 : v.getUint16(o + 22, true) / 100, pitch: v.getInt16(o + 26, true) / 100, roll: v.getInt16(o + 28, true) / 100,
+      sats: v.getUint8(o + 45), state: v.getUint8(o + 46), pos: v.getUint8(o + 47) });
+  }
+  if (!pts.length) return null;
+  const F = finishFlight(pts, no, `${tid || 'таймер'} №${no}`);
+  F.date = date; F.src = 'timer'; F.tid = tid;
+  return F;
+}
+function finishFlight(pts, no, name) {
+  const iTop = pts.reduce((a, p, i) => (p.alt > pts[a].alt ? i : a), 0);
+  const dtP = pts.find((p) => p.state === 5), landP = pts.find((p) => p.state === 6);
+  pts.forEach((p, i) => {
+    p.phase = p.state === 6 ? 'landed' : p.state === 5 ? 'dt' : i <= iTop ? 'climb' : 'glide';
+    const q = pts[Math.max(0, i - 5)];
+    p.vs = i ? (p.alt - q.alt) / Math.max(0.05, p.t - q.t) : 0;
+  });
+  return { no, date: new Date().toISOString(), file: name, pts, dtT: dtP ? dtP.t : null, land: landP ? landP.t : pts[pts.length - 1].t };
+}
+// ---- скачать полёты из таймера по Bluetooth: "flist", потом "fget N OFF" кусками по 120 байт
+const DL = { busy: false, list: [] };
+const realTimer = () => typeof MODE !== 'undefined' && MODE === 'real';
+async function dlCard() {
+  if (!realTimer() || DL.busy) return;
+  const l = LIVE.L.timer, have = new Set(FL.filter((f) => f.src === 'timer' && f.tid === l.short).map((f) => f.no));
+  if (l.state !== 'on') { $('#fDlT').textContent = 'Таймер не подключён'; $('#fDlS').textContent = 'Подключи таймер, чтобы скачать полёты'; $('#fDl').disabled = true; $('#fDl').textContent = 'Скачать'; return; }
+  try {
+    const { r } = await l.send('flist');
+    if (/^flist no/.test(r)) { $('#fDlT').textContent = 'Таймер в полёте'; $('#fDlS').textContent = 'Скачать можно после посадки'; $('#fDl').disabled = true; return; }
+    DL.list = r.replace(/^flist\s*/, '').split(',').filter(Boolean).map((x) => { const [n, b] = x.split(':').map(Number); return { n, b }; }).filter((x) => !have.has(x.n));
+    const kb = Math.max(1, Math.round(DL.list.reduce((a, x) => a + x.b, 0) / 1024));
+    $('#fDlT').textContent = DL.list.length ? `Новых полётов в таймере: ${DL.list.length}` : 'Все полёты скачаны';
+    $('#fDlS').textContent = DL.list.length ? `${kb} КБ, записи 10 раз в секунду` : 'Новых записей в таймере нет';
+    $('#fDl').disabled = !DL.list.length; $('#fDl').textContent = 'Скачать';
+  } catch (e) { $('#fDlT').textContent = 'Нет ответа от таймера'; $('#fDlS').textContent = e.message; $('#fDl').disabled = false; $('#fDl').textContent = 'Ещё раз'; }
+}
+async function dlRun() {
+  const l = LIVE.L.timer;
+  if (DL.busy) return;
+  if (!DL.list.length) { await dlCard(); if (!DL.list.length) return; }
+  DL.busy = true; $('#fDl').disabled = true; $('#fProg').classList.add('show');
+  const total = DL.list.reduce((a, x) => a + x.b, 0); let done = 0, last = null;
+  try {
+    for (const x of [...DL.list].reverse()) {                       // новые - первыми
+      const buf = new Uint8Array(x.b);
+      for (let off = 0; off < x.b;) {
+        const { r } = await l.send(`fget ${x.n} ${off}`);
+        const m = r.match(/^fget (\d+) (\d+) ?(.*)$/);
+        if (!m || +m[1] !== x.n || +m[2] !== off) throw new Error(r.replace(/^fget no:?\s*/, '') || 'плохой ответ');
+        const bin = atob(m[3] || '');
+        if (!bin.length) break;
+        for (let i = 0; i < bin.length && off + i < x.b; i++) buf[off + i] = bin.charCodeAt(i);
+        off += bin.length; done += bin.length;
+        $('#fBar').style.width = (done / total * 100).toFixed(1) + '%';
+        $('#fDlS').textContent = `Полёт №${x.n}: ${Math.round(done / 1024)} из ${Math.round(total / 1024)} КБ`;
+      }
+      const F = parseBin(buf.buffer, x.n, l.short);
+      if (F) { FL = [F, ...FL.filter((f) => !(f.src === 'timer' && f.tid === F.tid && f.no === F.no))]; last = F; }
+    }
+    try { save('f1b.flights', FL); } catch (e) { toast('Память телефона заполнена — удали старые полёты'); }
+    toast(last ? 'Полёты скачаны' : 'Записи пустые');
+  } catch (e) { toast('Скачивание прервалось: ' + e.message); }
+  DL.busy = false; $('#fProg').classList.remove('show'); $('#fBar').style.width = '0';
+  renderFlights(); dlCard();
 }
 
 // ---- разбор полёта
@@ -728,7 +807,7 @@ let fLast = performance.now();
     show(b.dataset.go);
     if (b.dataset.go === 'scr-prog') renderProg();
     if (b.dataset.go === 'scr-servo') { SV.undo = uOf(SV.sel); SV.cur = uOf(SV.sel); renderServo(); }
-    if (b.dataset.go === 'scr-flights') renderFlights();
+    if (b.dataset.go === 'scr-flights') { renderFlights(); dlCard(); }
   }));
   $$('.back-t').forEach((b) => { b.innerHTML = I.back; b.addEventListener('click', () => { show('scr-timer'); $('#tSub').textContent = `на земле · DT ${fmtT(INTIMER.steps[LAST].t, true)}`; }); });
   $('#fdBack').innerHTML = I.back;
@@ -806,6 +885,7 @@ let fLast = performance.now();
 
   // полёты
   $('#fDl').addEventListener('click', () => {
+    if (realTimer()) { dlRun(); return; }                            // настоящий таймер - по Bluetooth
     if ($('#fDl').disabled) return;
     $('#fDl').disabled = true; $('#fProg').classList.add('show');
     let k = 0; const tm = setInterval(() => {

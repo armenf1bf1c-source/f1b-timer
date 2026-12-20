@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="19">
+<meta name="f1b-build" content="20">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -44,7 +44,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="app.css?v=19">
+<link rel="stylesheet" href="app.css?v=20">
 </head>
 <body>
 <div id="app">
@@ -77,7 +77,7 @@
     <div class="card id-box" id="pairBox" hidden></div>
     <div class="pick-foot"><button class="btn-ghost" id="rescan"></button></div>
     <button class="btn-link" id="btAll" style="display:none;margin:6px auto 0">Не нашлась? Показать все платы F1B</button>
-    <p class="hint" id="pickHint">Таймер и пульт могут работать одновременно —<br>выбери, к чему подключиться.</p>
+    <p class="hint" id="pickHint"></p>
     <div class="pick-foot"><button class="btn-link" id="modeBtn">Демо-режим</button></div>
     <div class="bt-diag" id="btDiag"></div>
     <div class="spacer"></div>
@@ -207,7 +207,7 @@
         <div class="row"><span class="k">GPS модели</span><span class="v num" id="rGps">—</span></div>
         <div class="row"><span class="k">Курс модели</span><span class="v num" id="rHdg">—</span></div>
         <div class="row"><span class="k">Связь LoRa</span><span class="v num" id="rLora">—</span></div>
-        <div class="row"><span class="k">Навигатор</span><span class="v" style="color:var(--muted);font-weight:500;font-size:14px">маршрут к модели</span><button class="chipbtn acc" id="btnNav">Открыть</button></div>
+        <div class="row"><span class="k">Навигатор</span><span class="v" style="color:var(--muted);font-weight:500;font-size:15px">маршрут к модели</span><button class="chipbtn acc" id="btnNav">Открыть</button></div>
       </div>
       <div class="demo" id="demoBar">
         <div class="demo-top">
@@ -363,9 +363,31 @@
         </g>
       </svg>
       <div class="cal-txt" id="cTxt2"></div>
-      <div class="cal-cmp"><span>Телефон <b id="cPh">—</b></span><span><i id="cBdN">Плата</i> <b id="cBd">—</b></span></div>
-      <button class="btn acc" id="cSync">Сверить</button>
+      <div class="cal-cmp"><span>Телефон <b id="cPh">—</b></span><span><span id="cBdN">Плата</span> <b id="cBd">—</b></span></div>
+      <button class="btn" id="cSync">Сверить</button>
       <div class="t-sub" id="cMsg2"></div>
+    </div>
+    <div class="card cal-card" id="hCard">
+      <div class="cal-h"><span class="cal-n">3</span>Горизонт модели</div>
+      <div class="hz-row">
+        <svg class="hz" viewBox="-50 -50 100 100" aria-hidden="true">
+          <defs><clipPath id="hzClip"><circle r="46"/></clipPath></defs>
+          <g clip-path="url(#hzClip)"><g id="hzRot">
+            <rect x="-120" y="-120" width="240" height="120" style="fill:var(--sky)"/><rect x="-120" y="0" width="240" height="120" style="fill:var(--ground)"/>
+            <line x1="-120" y1="0" x2="120" y2="0" stroke="#F2F4F7" stroke-width="1.5"/>
+          </g></g>
+          <circle r="47" fill="none" stroke="#343D4C" stroke-width="3"/>
+          <path d="M-34 0 H-10 M10 0 H34" stroke="#FFC928" stroke-width="4" stroke-linecap="round"/><circle r="3.5" fill="#FFC928"/>
+        </svg>
+        <div class="hz-val">
+          <div><span class="t-sub">Тангаж</span><b class="num" id="hzP">—</b></div>
+          <div><span class="t-sub">Крен</span><b class="num" id="hzR">—</b></div>
+        </div>
+      </div>
+      <div class="cal-txt" id="hzTxt"></div>
+      <button class="btn" id="hzGo">Модель стоит ровно</button>
+      <div class="t-sub" id="hzMsg"></div>
+      <button class="btn-link" id="hzReset">Сбросить горизонт</button>
     </div>
   </section>
 
@@ -385,7 +407,7 @@
     <div class="list" id="pList"></div>
     <div class="sec-t pad">Настройки таймера</div>
     <div class="list" id="pSet"></div>
-    <p class="hint" style="text-align:left;margin:12px 4px 24px">Нажми на время, чтобы изменить. Углы серво для каждой команды — в разделе «Серво вживую». Команда с положением 0 выключена.</p>
+    
   </section>
 
   <!-- ===================== 5. СЕРВО ВЖИВУЮ ===================== -->
@@ -410,7 +432,7 @@
       <div class="row2"><button class="btn" id="sUndo">Вернуть</button><button class="btn acc" id="sPlay">▶ Проиграть программу</button></div>
     </div>
     <div class="card">
-      <div class="sec-t">Серво в полёте <small>нажми на точку — выбрать шаг</small></div>
+      <div class="sec-t">Серво в полёте</div>
       <svg id="sProf" class="prof" viewBox="0 0 340 128"></svg>
     </div>
     <div class="sync card" id="sSync" style="margin:14px 0 24px"></div>
@@ -487,7 +509,7 @@
     <div class="modal-card">
       <div class="handle"></div>
       <h3>Модели</h3>
-      <p>Программа каждой модели хранится в телефоне. Открой нужную и отправь в таймер.</p>
+      <p>Программа каждой модели хранится в телефоне.</p>
       <div class="list" id="mList"></div>
       <div class="te-box small"><input id="mName" maxlength="8" placeholder="Имя (до 8 букв)"><button class="chipbtn acc" id="mSave">Сохранить</button></div>
       <div class="btns"><button class="btn" id="mClose">Закрыть</button></div>
@@ -500,11 +522,11 @@
   <div id="toast"></div>
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="app.js?v=19"></script>
-<script src="view3d.js?v=19"></script>
-<script src="timer.js?v=19"></script>
-<script src="live.js?v=19"></script>
-<script src="intro3d.js?v=19"></script>
+<script src="app.js?v=20"></script>
+<script src="view3d.js?v=20"></script>
+<script src="timer.js?v=20"></script>
+<script src="live.js?v=20"></script>
+<script src="intro3d.js?v=20"></script>
 <script>
   // заставка при открытии и термик, пока идёт подключение
   (function () {
