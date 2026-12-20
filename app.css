@@ -508,7 +508,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .cal-bar { flex: 1; height: 8px; border-radius: 4px; background: var(--surf2, #262D39); overflow: hidden; }
 .cal-bar i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .3s; }
 .cal-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; color: var(--muted); }
-.cal-cmp span { background: var(--surf2, #262D39); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
+.cal-cmp > span { background: var(--surf2, #262D39); border-radius: 12px; padding: 10px 12px; display: grid; gap: 6px; }
 .cal-cmp b { color: var(--text); font: 700 22px/1 var(--font-c); }
 /* 1: крутить во все стороны */
 .spin-wrap { transform-box: fill-box; }
@@ -617,5 +617,9 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .dev-go { background: var(--surf2); color: var(--acc); }            /* одно жёлтое на экране */
 .id-add .chipbtn, #idAdd { background: var(--surf2); color: var(--text); }
 .empty { padding: 32px 16px; text-align: center; color: var(--muted); font-size: 17px; }
-#scr-servo.sv-lock .big-range, #scr-servo.sv-lock .steps button { opacity: .4; pointer-events: none; }
+#scr-servo.sv-lock .big-range, #scr-servo.sv-lock .steps button { opacity: .55; }   /* только вид: нажатие снимает блокировку, если таймер уже на земле */
 .btn:disabled { opacity: .45; }
+/* второе нажатие для опасного действия */
+.sure, .chipbtn.sure, .btn.sure, .btn-link.sure { background: var(--bad) !important; color: var(--bg) !important; border-color: var(--bad) !important; text-decoration: none; }
+#sWarn.st-ok { background: rgba(52, 211, 153, .1); border-color: rgba(52, 211, 153, .3); }
+#sWarn.st-plain { background: var(--surf); border-color: var(--line); color: var(--muted); }

@@ -391,7 +391,7 @@ const LIVE = {
     }
     if (l.state !== 'on' || !l.data) return;
     $('#phState').textContent = 'Подключён';
-    $('#phSub').textContent = j.lora ? `таймер ${j.tid || ''} · LoRa ${j.rssi}\u00a0дБм` : 'таймер не слышно по радио';
+    $('#phSub').textContent = j.lora ? `таймер ${j.tid || ''} · LoRa\u00a0${j.rssi}\u00a0дБм` : 'таймер не слышно по радио';
     $('#phSub').classList.toggle('is-bad', !j.lora);
     const h = j.myhdg;
     // у пульта свой GPS: psat - сколько спутников он видит
@@ -629,7 +629,7 @@ const LIVE = {
     $('#tSub').textContent = j.st === 4 ? `в полёте ${fmtTime(j.fly)} · до DT ${fmtTime(j.dt - j.fly)}`
       : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos === 0 ? 'закрыт' : j.pos ?? '—'}`;
     $('#tGps').innerHTML = (j.fix >= 2 ? `GPS ${j.fix >= 3 ? '3D' : '2D'} · ${j.sat || 0}\u00a0спутн.` : `<span class="c-warn">GPS ищет: ${j.sat || 0}\u00a0спутн.</span>`) + ' · '
-      + (j.lora ? `пульт ${j.rssi}\u00a0дБм` : '<span class="c-bad">пульт не слышно</span>');
+      + (j.lora ? `пульт\u00a0${j.rssi}\u00a0дБм` : '<span class="c-bad">пульт не слышно</span>');
   },
   // ---- КАЛИБРОВКА КОМПАСА (App_v13): экран scr-cal, для таймера и для пульта
   //   1) "cal" - плата сама считает калибровку, пока её крутят (cal = %, cmsg - итог);
@@ -814,17 +814,18 @@ function mockDevice(kind, want) {
   let binCache = null;
   const mockBin = () => {
     if (binCache) return binCache;
-    const P = FLIGHT.pts.filter((p, i) => i % 2 === 0), N = P.length, b = new ArrayBuffer(32 + 48 * N), v = new DataView(b);
+    const P = FLIGHT.pts.filter((p, i) => i % 2 === 0), N = P.length, b = new ArrayBuffer(32 + 52 * N), v = new DataView(b);
     'F1BLOG01'.split('').forEach((c, i) => v.setUint8(i, c.charCodeAt(0)));
-    v.setUint16(8, 48, true); v.setUint16(10, 1, true);
+    v.setUint16(8, 52, true); v.setUint16(10, 2, true);
     [11, 42, 5, 20, 12, 26].forEach((x, i) => v.setUint8(12 + i, x)); v.setUint16(18, 181, true); v.setUint32(20, 7, true);
     P.forEach((p, i) => {
-      const o = 32 + 48 * i, st = p.phase === 'landed' ? 6 : p.phase === 'dt' ? 5 : 4;
+      const o = 32 + 52 * i, st = p.phase === 'landed' ? 6 : p.phase === 'dt' ? 5 : 4;
       v.setUint32(o, Math.round(p.t * 1000), true); v.setInt32(o + 4, Math.round(p.lat * 1e7), true); v.setInt32(o + 8, Math.round(p.lon * 1e7), true);
       v.setInt32(o + 12, Math.round((p.alt + 300) * 100), true); v.setInt32(o + 16, Math.round(p.alt * 100), true);
       v.setUint16(o + 20, Math.round((p.spd || 0) * 100), true); v.setUint16(o + 22, Math.round(((p.hdg || 0) % 360) * 100), true); v.setUint16(o + 24, Math.round(((p.hdg || 0) % 360) * 100), true);
       v.setInt16(o + 26, Math.round((p.pitch || 0) * 100), true); v.setInt16(o + 28, Math.round((p.roll || 0) * 100), true);
       v.setUint8(o + 44, 3); v.setUint8(o + 45, 9); v.setUint8(o + 46, st); v.setUint8(o + 47, st >= 5 ? 7 : 1);
+      v.setInt16(o + 48, Math.round((p.temp ?? 18) * 100), true); v.setUint16(o + 50, Math.round((p.bat ?? 3.9) * 1000), true);
     });
     return (binCache = new Uint8Array(b));
   };
@@ -837,7 +838,7 @@ function mockDevice(kind, want) {
         const cmd = dec.decode(b);
         if (cmd.startsWith('srv ')) {                    // как в Timer_v9: только на земле (для проверки - window.mockGround)
           window.mockSrv = cmd;
-          if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (!window.mockGround) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
+          if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (window.mockGround === false) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
           return;
         }
         if (cmd.startsWith('pair')) {                    // как ident.ino
@@ -913,7 +914,7 @@ function mockDevice(kind, want) {
     $('#cGo').addEventListener('click', () => LIVE.calGo());
     $('#cSync').addEventListener('click', () => LIVE.calSync());
     $('#hzGo').addEventListener('click', () => LIVE.hzGo());
-    $('#hzReset').addEventListener('click', () => { if (sure('hzreset', 'Сбросить горизонт')) LIVE.hzGo(0); });
+    $('#hzReset').addEventListener('click', (e) => { if (sure('hzreset', 'Сбросить горизонт', e.currentTarget)) LIVE.hzGo(0); });
     setInterval(() => { if ($('#scr-cal').classList.contains('active')) LIVE.calShow(); }, 300);
     setInterval(() => LIVE.sendMe(), 3000);
     $('#tPing').addEventListener('click', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? `Связь есть ✓ ответ за ${ms} мс` : 'Ответ: ' + r)));

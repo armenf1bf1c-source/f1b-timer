@@ -103,8 +103,8 @@ function renderSync() {
   for (const id of ['#pSync', '#sSync']) $(id).innerHTML = syncHtml();
   $('#pModel').innerHTML = `${PROG.name} <span style="opacity:.6">▾</span>`;
 }
-async function syncAct(act) {
-  if (act === 'send' && !sure('send', 'Отправить программу в таймер')) return;
+async function syncAct(act, el) {
+  if (act === 'send' && !sure('send', 'Отправить программу в таймер', el)) return;
   if (typeof MODE !== 'undefined' && MODE === 'real') {        // настоящий таймер по Bluetooth (Timer_v10)
     const l = LIVE.L.timer;
     if (l.state !== 'on') { toast('Сначала подключи таймер'); return; }
@@ -238,7 +238,7 @@ function renderModels() {
       <button class="chipbtn" data-open="${n}">Открыть</button><button class="chipbtn" data-del="${n}" style="color:var(--bad)">✕</button></div>`).join('')
     : '<div class="li"><span class="li-s">Пока нет сохранённых моделей</span></div>';
   $$('#mList [data-open]').forEach((b) => b.addEventListener('click', () => { PROG = clone(M[b.dataset.open]); persist(); renderProg(); renderServo(); $('#mWin').classList.remove('show'); toast('Открыта ' + PROG.name); }));
-  $$('#mList [data-del]').forEach((b) => b.addEventListener('click', () => { if (!sure('mdel' + b.dataset.del, 'Удалить модель ' + b.dataset.del)) return; delete M[b.dataset.del]; save('f1b.models3', M); renderModels(); }));
+  $$('#mList [data-del]').forEach((b) => b.addEventListener('click', () => { if (!sure('mdel' + b.dataset.del, 'Удалить модель ' + b.dataset.del, b)) return; delete M[b.dataset.del]; save('f1b.models3', M); renderModels(); }));
   $('#mName').value = PROG.name;
 }
 
@@ -449,6 +449,7 @@ function servoWarn() {
   else if (LIVE.srv.on) { t = 'Серво таймера двигается вживую.'; c = 'var(--ok)'; }
   else t = 'Связываюсь с серво таймера…';
   if (w.textContent !== t) { w.textContent = t; w.style.color = c; }
+  w.classList.toggle('st-ok', c === 'var(--ok)'); w.classList.toggle('st-plain', !c);
   $('#sLive').classList.toggle('lock', lock);
   $('#sPlay').classList.toggle('acc', !lock);
   $('#scr-servo').classList.toggle('sv-lock', lock);
@@ -558,7 +559,7 @@ function parseCsv(text, name) {
   return { no, date: new Date().toISOString(), file: name, pts, dtT: dtP ? dtP.t : null, land: landP ? landP.t : pts[pts.length - 1].t };
 }
 
-// ---- двоичный полёт из таймера (Timer_v32, rec.hpp: заголовок 32 байта + точки по 48 байт)
+// ---- двоичный полёт из таймера (rec.hpp: заголовок 32 байта + точки: v1 48 байт, v2 52 байта - + температура и батарея)
 function parseBin(buf, no, tid) {
   const v = new DataView(buf);
   if (buf.byteLength < 32 || String.fromCharCode(...new Uint8Array(buf, 0, 8)) !== 'F1BLOG01') return null;
@@ -570,7 +571,8 @@ function parseBin(buf, no, tid) {
     pts.push({ t: v.getUint32(o, true) / 1000, lat: fix ? v.getInt32(o + 4, true) / 1e7 : 0, lon: fix ? v.getInt32(o + 8, true) / 1e7 : 0,
       gpsAlt: v.getInt32(o + 12, true) / 100, alt: v.getInt32(o + 16, true) / 100, spd: v.getUint16(o + 20, true) / 100,
       hdg: hd !== 0xFFFF ? hd / 100 : v.getUint16(o + 22, true) / 100, pitch: v.getInt16(o + 26, true) / 100, roll: v.getInt16(o + 28, true) / 100,
-      sats: v.getUint8(o + 45), state: v.getUint8(o + 46), pos: v.getUint8(o + 47) });
+      sats: v.getUint8(o + 45), state: v.getUint8(o + 46), pos: v.getUint8(o + 47),
+      temp: rs >= 52 && v.getInt16(o + 48, true) !== -32768 ? v.getInt16(o + 48, true) / 100 : undefined, bat: rs >= 52 && v.getUint16(o + 50, true) ? v.getUint16(o + 50, true) / 1000 : undefined });   // v35
   }
   if (!pts.length) return null;
   const F = finishFlight(pts, no, `${tid || 'таймер'} №${no}`);
@@ -816,7 +818,7 @@ let fLast = performance.now();
   $('#fHudX').addEventListener('click', () => F3 && setFull($('#f3d'), false, F3));
   $('#fhPlay').addEventListener('click', () => $('#fpPlay').click());
   $('#fdBack').addEventListener('click', () => { if ($('#f3d').classList.contains('full') && F3) setFull($('#f3d'), false, F3); setFPlay(false); if (F3) F3.on = false; show('scr-flights'); renderFlights(); });
-  for (const id of ['#pSync', '#sSync']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) syncAct(b.dataset.act); });
+  for (const id of ['#pSync', '#sSync']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) syncAct(b.dataset.act, b); });
 
   // правка времени
   $('#teIn').addEventListener('input', teCheck);

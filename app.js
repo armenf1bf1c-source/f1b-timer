@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 20;
+const BUILD = 21;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -173,11 +173,21 @@ const GUIDE = {
   },
 };
 
-// опасное действие - только вторым нажатием в течение 3 с (DESIGN.md)
-const SURE = { k: null, t: 0 };
-function sure(key, what) {
-  if (SURE.k === key && Date.now() - SURE.t < 3000) { SURE.k = null; return true; }
-  SURE.k = key; SURE.t = Date.now(); toast(what + ' — ещё раз, чтобы подтвердить');
+// опасное действие - только вторым нажатием в течение 3 с (DESIGN.md).
+// el - нажатая кнопка: после первого нажатия она сама красная «Точно? Ещё раз» (тост легко не заметить).
+const SURE = { k: null, t: 0, el: null, txt: '', tm: 0 };
+function sureReset() {
+  if (SURE.el) { SURE.el.textContent = SURE.txt; SURE.el.classList.remove('sure'); }
+  clearTimeout(SURE.tm); SURE.k = null; SURE.el = null;
+}
+function sure(key, what, el) {
+  if (SURE.k === key && Date.now() - SURE.t < 3000) { sureReset(); return true; }
+  sureReset();
+  SURE.k = key; SURE.t = Date.now();
+  if (el && el.childElementCount === 0) {
+    SURE.el = el; SURE.txt = el.textContent; el.textContent = 'Точно?'; el.classList.add('sure');
+    SURE.tm = setTimeout(sureReset, 3000);
+  } else toast(what + ' — ещё раз, чтобы подтвердить');
   return false;
 }
 function toast(msg) {
@@ -190,7 +200,7 @@ function toast(msg) {
 // ============================================================================
 const DEVS = {
   timer: { title: 'Таймер', name: 'F1B-Timer-1B10', ico: I.timer, rssi: -52, bat: 84, state: 'Выключен · на земле', extra: 'DT 3:01', at: 900 },
-  pult:  { title: 'Пульт',  name: 'F1B-Pult-FD54',  ico: I.pult,  rssi: -44, bat: 100, state: 'Таймер на связи', extra: 'LoRa −34\u00a0дБм', at: 1500 },
+  pult:  { title: 'Пульт',  name: 'F1B-Pult-FD54',  ico: I.pult,  rssi: -44, bat: 100, state: 'Таймер на связи', extra: 'LoRa\u00a0−34\u00a0дБм', at: 1500 },
 };
 const lvl = (r) => (r > -55 ? 4 : r > -67 ? 3 : r > -80 ? 2 : 1);
 function devCard(kind, found) {
@@ -663,7 +673,7 @@ function bind() {
     }));
   }
   $('#oGo').addEventListener('click', offDownload);
-  $('#oClear').addEventListener('click', async () => { if (!sure('oclear', 'Удалить карты из памяти')) return; await caches.delete(TILE_CACHE); offStore(); toast('Карты удалены из памяти'); });
+  $('#oClear').addEventListener('click', async (e) => { if (!sure('oclear', 'Удалить карты из памяти', e.currentTarget)) return; await caches.delete(TILE_CACHE); offStore(); toast('Карты удалены из памяти'); });
 
   window.addEventListener('online', netState); window.addEventListener('offline', netState); netState();
   window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (typeof V3 !== 'undefined' && V3.ready) V3.resize(); });
