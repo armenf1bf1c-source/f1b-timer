@@ -65,13 +65,32 @@ class Link {
     this.cStat.addEventListener('characteristicvaluechanged', (e) => this.onStat(e.target.value));
     this.cRep.addEventListener('characteristicvaluechanged', (e) => {
       const r = dec.decode(e.target.value);
+      if (r.startsWith('auth ')) { if (this.onAuth) this.onAuth(r); return; }   // пароль
       if (r.startsWith('srv ')) LIVE.onSrv(this.kind, r);           // серво - свои ответы
       else if (this.wait) this.wait(r);
     });
     await this.cStat.startNotifications();
     await this.cRep.startNotifications();
+    await this.auth();
+    if (this.state !== 'connecting') throw new Error(LIVE.err || 'связь закрыта');   // пока ждали пароль, плату закрыли (не тот номер)
     this.set('on');
     this.readStat();
+  }
+  // Пароль платы = её номер (Timer_v36 / Pult_v25): без него плата не слушает команды.
+  // Номер берётся из «Мои номера». После каждого подключения - заново.
+  async auth() {
+    let id = this.expect || this.idNow;
+    if (!id) {                                       // открыли через «Показать все платы»: чей это номер
+      try { id = JSON.parse(dec.decode(await this.cStat.readValue())).id || ''; } catch (e) { id = ''; }
+      if (id && !IDS.list(this.kind).includes(id)) { this.close(); throw new Error('Добавь номер этой платы в «Мои номера»'); }
+    }
+    if (!id) return;                                 // номер в плату ещё не записан - пароля нет
+    const r = await new Promise((res, rej) => {
+      const to = setTimeout(() => { this.onAuth = null; res('auth ?'); }, 1500);   // старая прошивка пароля не знает
+      this.onAuth = (x) => { clearTimeout(to); this.onAuth = null; res(x); };
+      this.op(() => this.cCmd.writeValue(enc.encode('auth ' + id))).catch((e) => { clearTimeout(to); this.onAuth = null; rej(e); });
+    });
+    if (r.startsWith('auth no')) { this.close(); throw new Error('Не тот номер: плата не ' + id); }
   }
   onStat(v) {
     try { this.take(JSON.parse(dec.decode(v))); }
@@ -87,11 +106,12 @@ class Link {
   take(j) {
     if (j.id && this.expect && j.id !== this.expect) {       // подключилась не та плата - отключаюсь
       const want = this.expect; this.expect = '';
-      this.close(); LIVE.err = `Это плата ${j.id}, а нужна ${want}. Проверь номер.`; toast('Не тот номер: ' + j.id);
+      this.close(); LIVE.err = `Не тот номер: это ${j.id}, а нужна ${want}`; toast('Не тот номер: ' + j.id);
       if (!$('#scr-pick').classList.contains('active')) $('#' + (this.kind === 'pult' ? 'phBack' : 'tBack')).click();   // назад к выбору
       LIVE.cards();
       return;
     }
+    if (this.state !== 'on') return;                         // до пароля данные не берём: программа и пары спрашиваются по первым данным
     if (j.id && ID_RE.test(j.id) && !IDS.list(this.kind).includes(j.id)) { IDS.add(j.id); LIVE.idsRender(); }   // запомнить номер
     if (j.id) { this.idNow = j.id; if (KNOWN[j.id] !== this.dev) knownRemember(this.dev, j.id); }   // в следующий раз - без списка
     this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j);
@@ -124,7 +144,7 @@ class Link {
     this.rt = setTimeout(async () => {
       if (!this.want || this.state === 'on') return;
       try { await this.open(); toast(KIND[this.kind].t + ': связь восстановлена'); }
-      catch (e) { this.set('lost'); this.retry(); }
+      catch (e) { if (!this.want) return; this.set('lost'); this.retry(); }   // закрыли сами (не тот номер) - не повторять
     }, 2000);
   }
   close() {
@@ -367,7 +387,7 @@ const LIVE = {
       else if (usedKnown) {                                 // знакомая плата не ответила - в следующий раз через список
         delete KNOWN[IDS.sel(k)];
         this.err = `Плата ${IDS.sel(k)} не ответила. Она включена?`; toast('Плата не ответила');
-      } else { this.err = 'Ошибка: ' + ((e && (e.name ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast('Не подключилось'); }
+      } else { this.err = 'Ошибка: ' + ((e && (e.name && e.name !== 'Error' ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast(e && e.name === 'Error' && /номер/.test(e.message) ? e.message : 'Не подключилось'); }
       if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
   },
@@ -838,6 +858,13 @@ function mockDevice(kind, want) {
       const rep = (r) => setTimeout(() => fire(F1B_UUID.reply + 'characteristicvaluechanged', { target: { value: dv(r) } }), 40);
       c.writeValue = async (b) => {
         const cmd = dec.decode(b);
+        if (window.mockOldFw) { dev.authed = true; if (cmd.startsWith('auth ')) return; }   // прошивка до v36 на пароль не отвечает
+        if (cmd.startsWith('auth ')) {                   // как Timer_v36: пароль = номер платы
+          const my = window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000');
+          dev.authed = cmd.slice(5) === my; (window.mockAuth = window.mockAuth || []).push(cmd);
+          rep(dev.authed ? 'auth ok' : 'auth no: не тот номер'); return;
+        }
+        if (!dev.authed && !['ping', 'info', 'id'].includes(cmd)) { rep('auth no: нужен номер платы'); return; }
         if (cmd.startsWith('srv ')) {                    // как в Timer_v9: только на земле (для проверки - window.mockGround)
           window.mockSrv = cmd;
           if (cmd === 'srv end') { if (srvOn) rep('srv end'); srvOn = false; } else if (window.mockGround === false) rep('srv no'); else if (!srvOn) { srvOn = true; rep('srv on'); }
@@ -891,7 +918,7 @@ function mockDevice(kind, want) {
         dev.tm = setInterval(() => fire(F1B_UUID.stat + 'characteristicvaluechanged', { target: { value: dv(json().slice(0, 182)) } }), 500);
         return { getPrimaryService: async () => ({ getCharacteristic: async (u) => ch(u) }) };
       },
-      disconnect: () => { dev.gatt.connected = false; clearInterval(dev.tm); fire('gattserverdisconnected'); },
+      disconnect: () => { dev.gatt.connected = false; dev.authed = false; clearInterval(dev.tm); fire('gattserverdisconnected'); },
     },
   };
   return dev;

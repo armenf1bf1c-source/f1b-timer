@@ -8,17 +8,18 @@
 //  Сцена: x - на восток, z - на юг (север = -z), y - вверх, метры.
 // ============================================================================
 'use strict';
+// App_v23: three.js r128 лежит в самом приложении (папка lib) - 3D открывается без интернета
 let threeLoading = null;
 function loadThree() {
   if (window.THREE && THREE.OrbitControls) return Promise.resolve();
   if (threeLoading) return threeLoading;
   const add = (src) => new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); });
-  const ex = (f) => add('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/' + f);
-  threeLoading = add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')
-    .then(() => ex('controls/OrbitControls.js'))
+  const ex = (f) => add('lib/' + f);
+  threeLoading = add('lib/three.min.js')
+    .then(() => ex('OrbitControls.js'))
     // App_v21: тонкие линии постоянной толщины на экране; не загрузились - будет обычная линия
-    .then(() => ex('lines/LineSegmentsGeometry.js').then(() => ex('lines/LineGeometry.js')).then(() => ex('lines/LineMaterial.js'))
-      .then(() => ex('lines/LineSegments2.js')).then(() => ex('lines/Line2.js')).catch(() => {}));
+    .then(() => ex('LineSegmentsGeometry.js').then(() => ex('LineGeometry.js')).then(() => ex('LineMaterial.js'))
+      .then(() => ex('LineSegments2.js')).then(() => ex('Line2.js')).catch(() => {}));
   return threeLoading;
 }
 
