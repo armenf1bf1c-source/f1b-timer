@@ -447,7 +447,8 @@ const LIVE = {
     const last = this.pts[this.pts.length - 1];
     if (last && distM([last.lat, last.lon], this.model) < 1 && now - last.rt < 2) return;
     // t - секунды от старта полёта (как в записи таймера), rt - время телефона
-    const p = { t: last ? last.t + (now - last.rt) : (j.fly || 0), rt: now, lat: j.lat, lon: j.lon, alt: j.balt || 0, hdg: j.hdg || 0, vs: this.vs, phase: this.phaseOf(j) };
+    const p = { t: last ? last.t + (now - last.rt) : (j.fly || 0), rt: now, lat: j.lat, lon: j.lon, alt: j.balt || 0, hdg: j.hdg || 0, vs: this.vs, phase: this.phaseOf(j),
+      gpsAlt: j.alt, spd: j.spd, pitch: j.pi, roll: j.ro, sats: j.sat, pos: j.pos, batPct: j.tbat >= 0 ? j.tbat : undefined };   // v24: всё для карточки точки в 3D
     this.pts.push(p);
     if (st === 5 && this.dtT == null) this.dtT = p.t;
     if (this.mapReady) this.drawPoint(p, last);
@@ -806,7 +807,8 @@ function mockDevice(kind, want) {
     const st = t < 0 ? 3 : s.phase === 'climb' || s.phase === 'glide' ? 4 : s.phase === 'dt' ? 5 : 6;
     const base = { id: window.mockWrongId || want || (kind === 'timer' ? '0T000' : '0P000'), dev: kind === 'timer' ? 'T' : 'P', fw: kind === 'timer' ? 'Timer_v8' : 'Pult_v2', up: Math.round((Date.now() - t0) / 1000), bat: kind === 'timer' ? 84 : 100, lora: 1, rssi: -40 };
     if (/nogps/.test(location.search)) return JSON.stringify({ ...base, st: 0, fly: 0, dt: 181, pos: 7, tbat: 84, fix: 0, sat: 3, lat: 0, lon: 0, alt: 0, balt: 0.4, hdg: 205, ...(kind === 'pult' ? { age: 0.4 } : {}) });
-    const hz = kind === 'timer' ? { pi: (window.mockHz || {}).pi ?? 2, ro: (window.mockHz || {}).ro ?? -3, hok: (window.mockHz || {}).ok ? 1 : 0, hs1: (window.mockHz || {}).s1 ? 1 : 0 } : {};
+    const hz = kind === 'timer' ? { pi: (window.mockHz || {}).pi ?? 2, ro: (window.mockHz || {}).ro ?? -3, hok: (window.mockHz || {}).ok ? 1 : 0, hs1: (window.mockHz || {}).s1 ? 1 : 0 }
+      : { spd: +(s.spd || 0).toFixed(1), pi: Math.round(s.pitch || 0), ro: Math.round(s.roll || 0) };   // пульт: модель (Pult_v24)
     return JSON.stringify({ ...base, ...hz, st, fly: Math.max(0, Math.round(Math.min(t, FLIGHT.land))), dt: 181, pos: 7, tbat: 84, fix: 3, sat: 9,
       lat: +s.lat.toFixed(6), lon: +s.lon.toFixed(6), alt: +(s.alt + 300).toFixed(1), balt: +s.alt.toFixed(1), hdg: Math.round(s.hdg), myhdg: (window.mockHdg || {})[kind] ?? (kind === 'pult' ? 312 : 267), ...((c) => (c ? (Date.now() - c.at < 6000 ? { cal: Math.round((Date.now() - c.at) / 60), cok: 1, cq: 3.1, cmsg: 'крути плату во все стороны' } : { cal: -1, cok: 1, cq: 3.1, cmsg: 'готово, сохранено' }) : { cal: -1, cok: 1, cq: 3.1, cmsg: 'компас ещё не настроен' }))(window.mockCal), ...(kind === 'pult' ? { age: 0.4, tid: '0T000', psat: window.mockPultGps ? 8 : 3, ...(window.mockPultGps ? { pfx: 1, pla: +(s.lat - 0.0006).toFixed(6), plo: +(s.lon - 0.0004).toFixed(6) } : {}) } : {}) });
   };

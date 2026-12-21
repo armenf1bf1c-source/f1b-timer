@@ -13,8 +13,12 @@ function loadThree() {
   if (window.THREE && THREE.OrbitControls) return Promise.resolve();
   if (threeLoading) return threeLoading;
   const add = (src) => new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); });
+  const ex = (f) => add('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/' + f);
   threeLoading = add('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js')
-    .then(() => add('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js'));
+    .then(() => ex('controls/OrbitControls.js'))
+    // App_v21: тонкие линии постоянной толщины на экране; не загрузились - будет обычная линия
+    .then(() => ex('lines/LineSegmentsGeometry.js').then(() => ex('lines/LineGeometry.js')).then(() => ex('lines/LineMaterial.js'))
+      .then(() => ex('lines/LineSegments2.js')).then(() => ex('lines/Line2.js')).catch(() => {}));
   return threeLoading;
 }
 
@@ -22,7 +26,8 @@ function loadThree() {
 function make3D(o) {
   const V = { on: false, ready: false };
   const COLS = { climb: 0xFFC928, glide: 0x34D399, dt: 0xF87171 };
-  let renderer, scene, camera, controls, model, trk, dtMark, phone, modelLine, modelRing, ground = [];
+  let renderer, scene, camera, controls, model, trk, dtMark, phone, pin, selMark, modelLine, modelRing, ground = [];
+  let pickPts = [], sel = null, card = null, lineMats = [];
   let builtIdx = -2, lastBuild = 0, follow = false, prevModel = null, center = null, span = 400, origin = null;
   const lbl = {};
   const toV = (lat, lon, y = 0) => new THREE.Vector3((lon - origin[1]) * 111320 * Math.cos(origin[0] * D2R), y, -(lat - origin[0]) * 111320);
@@ -52,6 +57,7 @@ function make3D(o) {
     buildStatic();
     buildModel();
     trk = new THREE.Group(); scene.add(trk);
+    bindPick();
     V.ready = true;
     V.resize();
     V.load();
@@ -61,9 +67,10 @@ function make3D(o) {
   // Новый полёт (или первый запуск): земля, центр, камера
   V.load = function () {
     if (!V.ready) return;
+    hidePick();                                                    // карточка прошлого полёта не остаётся
     const pts = o.pts().filter((p) => p.lat && p.lon);
     const cv = renderer.domElement;
-    if (!pts.length) { o.msg.textContent = 'В записи нет GPS-позиции — 3D не построить'; origin = null; trk.visible = model.visible = false; cv.style.visibility = 'hidden'; o.labels.innerHTML = ''; return; }
+    if (!pts.length) { o.msg.textContent = 'В записи нет GPS-позиции — 3D не построить'; origin = null; trk.visible = model.visible = false; cv.style.visibility = 'hidden'; for (const k in lbl) lbl[k].el.style.display = 'none'; return; }   // подписи прячу, не удаляю
     o.msg.textContent = ''; trk.visible = model.visible = true; cv.style.visibility = '';
     origin = [pts[0].lat, pts[0].lon];
     buildGround(pts);
@@ -107,20 +114,39 @@ function make3D(o) {
   }
 
   // ---------------------------- старт, телефон, DT ------------------------
+  // App_v21: все метки - постоянного размера на экране (в точках), не раздуваются на маленьком полёте.
+  // Размеры геометрии - 1 точка экрана; масштаб ставится каждый кадр (scaleMarks).
   function buildStatic() {
-    const pin = new THREE.Group();
-    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 14, 8), new THREE.MeshLambertMaterial({ color: 0xFFC928 }));
-    pole.position.y = 7; pin.add(pole);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 12), new THREE.MeshLambertMaterial({ color: 0xFFC928 }));
-    head.position.y = 15; pin.add(head); scene.add(pin);
-    lbl.start = mkLabel('СТАРТ', 'v3-s'); lbl.start.pos = new THREE.Vector3(0, 19, 0);
+    pin = new THREE.Group();                                       // старт: тонкая палочка 30 точек + головка 4 точки
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 30, 8), new THREE.MeshBasicMaterial({ color: 0xFFC928 }));
+    pole.position.y = 15; pin.add(pole);
+    const head = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshBasicMaterial({ color: 0xFFC928 }));
+    head.position.y = 30; pin.add(head); scene.add(pin);
+    lbl.start = mkLabel('СТАРТ', 'v3-s'); lbl.start.pos = new THREE.Vector3();
     lbl.north = mkLabel('С', 'v3-n');
-    phone = new THREE.Mesh(new THREE.SphereGeometry(3, 18, 14), new THREE.MeshLambertMaterial({ color: 0x60A5FA, emissive: 0x1d3f74 }));
+    phone = new THREE.Mesh(new THREE.SphereGeometry(5, 18, 14), new THREE.MeshBasicMaterial({ color: 0x60A5FA }));
     scene.add(phone);
     lbl.me = mkLabel('Я', 'v3-me');
-    dtMark = new THREE.Mesh(new THREE.SphereGeometry(2.6, 16, 12), new THREE.MeshLambertMaterial({ color: 0xF87171, emissive: 0x5a1010 }));
+    dtMark = new THREE.Mesh(new THREE.SphereGeometry(4, 16, 12), new THREE.MeshBasicMaterial({ color: 0xF87171 }));
     dtMark.visible = false; scene.add(dtMark);
     lbl.dt = mkLabel('DT', 'v3-dt');
+    selMark = new THREE.Group();                                   // выбранная точка: белая точка в тёмном кольце
+    selMark.add(new THREE.Mesh(new THREE.SphereGeometry(4.5, 16, 12), new THREE.MeshBasicMaterial({ color: 0x0A0D12, depthTest: false })));
+    selMark.add(new THREE.Mesh(new THREE.SphereGeometry(3, 16, 12), new THREE.MeshBasicMaterial({ color: 0xF2F4F7, depthTest: false })));
+    selMark.renderOrder = 10; selMark.children.forEach((c) => { c.renderOrder = 10; });
+    selMark.visible = false; scene.add(selMark);
+  }
+  // сколько метров в одной точке экрана на расстоянии d от камеры
+  const mPerPx = (d) => 2 * d * Math.tan(camera.fov * D2R / 2) / Math.max(1, o.el.clientHeight);
+  function scaleMarks() {
+    const s = (obj) => obj.scale.setScalar(mPerPx(camera.position.distanceTo(obj.position)));
+    s(pin); s(phone); s(dtMark); s(selMark);
+    lbl.start.pos.set(pin.position.x, pin.scale.y * 40, pin.position.z);
+    if (phone.visible) lbl.me.pos.copy(phone.position).y -= phone.scale.y * 4;
+    if (dtMark.visible) lbl.dt.pos.copy(dtMark.position).y += dtMark.scale.y * 8;
+    const mk = mPerPx(camera.position.distanceTo(model.position)) * 44 / 8;   // размах модели - 44 точки
+    model.scale.setScalar(mk); modelRing.scale.setScalar(mk);
+    lbl.alt.pos.copy(model.position).y += mk * 2;
   }
 
   // ---------------------------- модель F1B (размах ×4 - иначе не видно) ----
@@ -137,30 +163,40 @@ function make3D(o) {
     modelLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
       new THREE.LineDashedMaterial({ color: 0xF2F4F7, dashSize: 3, gapSize: 3, transparent: true, opacity: 0.7 }));
     scene.add(modelLine);
-    modelRing = new THREE.Mesh(new THREE.RingGeometry(3.2, 4.4, 32), new THREE.MeshBasicMaterial({ color: 0xFFC928, transparent: true, opacity: 0.8, side: THREE.DoubleSide }));
+    modelRing = new THREE.Mesh(new THREE.RingGeometry(1.7, 2.0, 32), new THREE.MeshBasicMaterial({ color: 0xFFC928, transparent: true, opacity: 0.7, side: THREE.DoubleSide }));
     modelRing.rotation.x = -Math.PI / 2; scene.add(modelRing);
     lbl.alt = mkLabel('', 'v3-alt');
   }
 
   // ---------------------------- трек ---------------------------------------
   function disposeGroup(g) { while (g.children.length) { const c = g.children.pop(); c.geometry && c.geometry.dispose(); c.material && c.material.dispose(); } }
+  function thinLine(v, color, px, opacity) {                      // линия толщиной px точек экрана
+    if (THREE.Line2 && THREE.LineGeometry && THREE.LineMaterial) {
+      const g = new THREE.LineGeometry(); g.setPositions(v.flatMap((p) => [p.x, p.y, p.z]));
+      const m = new THREE.LineMaterial({ color, linewidth: px, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+      m.resolution.set(Math.max(1, o.el.clientWidth), Math.max(1, o.el.clientHeight)); lineMats.push(m);
+      const L = new THREE.Line2(g, m); L.computeLineDistances(); return L;
+    }
+    return new THREE.Line(new THREE.BufferGeometry().setFromPoints(v), new THREE.LineBasicMaterial({ color, transparent: opacity < 1, opacity }));
+  }
   function buildTrack(i) {
-    disposeGroup(trk);
+    disposeGroup(trk); lineMats = [];
+    pickPts = [];
     if (i < 1) return;
     const pts = o.pts().slice(0, i + 1).filter((p) => p.lat && p.lon && p.phase !== 'ground');
+    pickPts = pts.map((p) => ({ p, v: toV(p.lat, p.lon, Math.max(0.3, p.alt)) }));   // для нажатия на линию
     if (pts.length < 2) return;
     const segs = [];
     let cur = null;
     pts.forEach((p) => {
       const ph = phaseKey(p);
       if (!cur || cur.ph !== ph) { cur = { ph, v: cur ? [cur.v[cur.v.length - 1]] : [] }; segs.push(cur); }
-      cur.v.push(toV(p.lat, p.lon, Math.max(0.8, p.alt)));
+      cur.v.push(toV(p.lat, p.lon, Math.max(0.3, p.alt)));
     });
-    for (const sg of segs) {
+    for (const sg of segs) {                                       // плавно: кривая через точки, 2,5 точки экрана
       if (sg.v.length < 2) continue;
       const curve = new THREE.CatmullRomCurve3(sg.v, false, 'centripetal');
-      trk.add(new THREE.Mesh(new THREE.TubeGeometry(curve, Math.min(1500, sg.v.length * 3), 0.75, 6, false),
-        new THREE.MeshLambertMaterial({ color: COLS[sg.ph], emissive: COLS[sg.ph], emissiveIntensity: 0.25 })));
+      trk.add(thinLine(curve.getPoints(Math.min(3000, sg.v.length * 6)), COLS[sg.ph], 2.5, 1));
     }
     const pos = [], col = [], c = new THREE.Color();
     for (let j = 1; j < pts.length; j++) {
@@ -172,14 +208,75 @@ function make3D(o) {
     const cg = new THREE.BufferGeometry();
     cg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     cg.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    trk.add(new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false })));
-    trk.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts.map((p) => toV(p.lat, p.lon, 0.4))),
-      new THREE.LineBasicMaterial({ color: 0x05070a, transparent: true, opacity: 0.75 })));
+    trk.add(new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.10, side: THREE.DoubleSide, depthWrite: false })));
+    trk.add(thinLine(pts.map((p) => toV(p.lat, p.lon, 0.2)), 0x05070a, 1.5, 0.5));   // тень на земле
     const dl = [];
     let next = 10;
     pts.forEach((p) => { if (p.t >= next) { next += 10; if (p.alt > 1) { const v = toV(p.lat, p.lon, p.alt); dl.push(v.x, 0.4, v.z, v.x, v.y, v.z); } } });
     const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.Float32BufferAttribute(dl, 3));
-    trk.add(new THREE.LineSegments(dg, new THREE.LineBasicMaterial({ color: 0xF2F4F7, transparent: true, opacity: 0.35 })));
+    trk.add(new THREE.LineSegments(dg, new THREE.LineBasicMaterial({ color: 0xF2F4F7, transparent: true, opacity: 0.22 })));
+  }
+
+  // ---------------------------- нажатие на линию: данные точки ------------
+  const PH = { climb: 'Набор высоты', glide: 'Полёт', dt: 'DT', landed: 'Села', ground: 'На земле' };
+  const f1 = (x, d = 0) => (x == null || !isFinite(x) ? null : x.toFixed(d).replace('.', ',').replace('-', '−'));
+  function pickAt(x, y) {                                        // ближайший отрезок линии на экране -> ближняя его точка
+    const w = o.el.clientWidth, h = o.el.clientHeight, v = new THREE.Vector3();
+    const S = pickPts.map((q) => { v.copy(q.v).project(camera); return v.z > 1 ? null : [(v.x + 1) / 2 * w, (1 - v.y) / 2 * h]; });
+    let best = null, bd = 24 * 24;                                 // ближе 24 точек экрана
+    const near = (k, d) => { if (d < bd) { bd = d; best = pickPts[k]; } };
+    for (let k = 0; k < S.length; k++) {
+      const A = S[k]; if (!A) continue;
+      near(k, (A[0] - x) ** 2 + (A[1] - y) ** 2);
+      const B = S[k + 1]; if (!B) continue;
+      const dx = B[0] - A[0], dy = B[1] - A[1], L = dx * dx + dy * dy;
+      if (!L) continue;
+      const u = Math.max(0, Math.min(1, ((x - A[0]) * dx + (y - A[1]) * dy) / L));
+      near(u < 0.5 ? k : k + 1, (A[0] + u * dx - x) ** 2 + (A[1] + u * dy - y) ** 2);
+    }
+    return best;
+  }
+  function showPick(q) {
+    sel = q; selMark.visible = true; selMark.position.copy(q.v);
+    if (!card) {
+      card = document.createElement('div'); card.className = 'v3-pick';
+      card.addEventListener('click', (e) => { if (e.target.closest('.v3-pick-x')) hidePick(); });
+      o.el.appendChild(card);
+    }
+    const p = q.p, cells = [
+      ['Высота', f1(p.alt), 'м'], ['Над морем', f1(p.gpsAlt), 'м'], ['Верт.', f1(p.vs, 1), 'м/с'],
+      ['Скорость', p.spd != null ? f1(p.spd * 3.6) : null, 'км/ч'], ['Курс', f1(p.hdg), '°'], ['Темп.', f1(p.temp, 1), '°C'],
+      ['Тангаж', f1(p.pitch), '°'], ['Крен', f1(p.roll), '°'], ['Серво', p.pos != null ? String(p.pos) : null, ''],
+      ['Спутн.', p.sats != null ? String(p.sats) : null, ''], ['Батарея', p.bat != null ? f1(p.bat, 2) : p.batPct != null ? String(p.batPct) : null, p.bat != null ? 'В' : '%'],
+    ].filter((c) => c[1] != null);
+    card.innerHTML = `<div class="v3-pick-h"><b class="num">${fmtTime(Math.max(0, p.t || 0))}</b><span>${PH[p.phase] || ''}</span>`
+      + `<button class="v3-pick-x" aria-label="Закрыть"></button></div>`
+      + `<div class="v3-pick-g">${cells.map((c) => `<div><span>${c[0]}</span><b class="num">${c[1]}<small>${c[2]}</small></b></div>`).join('')}</div>`;
+    card.style.display = 'block'; o.el.classList.add('picking');   // кнопки вида прячутся под карточкой
+    // карточка внизу; точка под ней или под верхней плашкой - сдвигаю камеру, чтобы точка была между ними
+    const h = o.el.clientHeight, cardTop = card.offsetTop, v = q.v.clone().project(camera), y = (1 - v.y) / 2 * h;
+    const top = coverTop(o.cover);                                 // занято сверху: плашки поверх 3D
+    if (y > cardTop - 24 || y < top + 16) {
+      const want = (top + cardTop) / 2, up = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const sh = up.multiplyScalar(-(y - want) * mPerPx(camera.position.distanceTo(q.v)));
+      camera.position.add(sh); controls.target.add(sh); controls.update(); setFollow(false);
+    }
+  }
+  function hidePick() { sel = null; selMark.visible = false; if (card) card.style.display = 'none'; o.el.classList.remove('picking'); }
+  V.hidePick = hidePick;
+  V.pickInfo = (x, y) => ({ n: pickPts.length, hit: !!pickAt(x, y) });   // для проверки (tools, браузер)
+  function bindPick() {                                           // нажатие = один палец, коротко, без сдвига
+    const cv = renderer.domElement; let d0 = null, down = 0;
+    cv.addEventListener('pointerdown', (e) => { if (e.isPrimary) down = 0; down++; d0 = down === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : null; });   // два пальца - это щипок
+    const up = () => { down = Math.max(0, down - 1); };
+    cv.addEventListener('pointercancel', () => { up(); d0 = null; });
+    cv.addEventListener('pointerup', (e) => {
+      up();
+      if (!d0 || Math.hypot(e.clientX - d0.x, e.clientY - d0.y) > 6 || performance.now() - d0.t > 400) { d0 = null; return; }   // это поворот камеры
+      d0 = null;
+      const r = cv.getBoundingClientRect(), q = pickAt(e.clientX - r.left, e.clientY - r.top);
+      if (q) showPick(q); else hidePick();
+    });
   }
 
   // ---------------------------- подписи (HTML поверх 3D) -------------------
@@ -191,19 +288,23 @@ function make3D(o) {
   function placeLabels() {
     if (!tmp) tmp = new THREE.Vector3();
     const w = o.el.clientWidth, h = o.el.clientHeight;
+    const low = h - barH() - 12, now = performance.now();          // ниже - кнопки вида
+    if (!(now - V.covAt < 500)) { V.covAt = now; V.cov = coverTop(o.cover); }   // плашки сверху - не каждый кадр
     for (const k in lbl) {
       const L = lbl[k];
       if (L.hide || !origin) { L.el.style.display = 'none'; continue; }
       tmp.copy(L.pos).project(camera);
-      const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1;
+      const vis = tmp.z < 1 && Math.abs(tmp.x) < 1.1 && Math.abs(tmp.y) < 1.1 && (1 - tmp.y) / 2 * h < low && (1 - tmp.y) / 2 * h > V.cov + (k === 'alt' ? 0 : 8);
       L.el.style.display = vis ? '' : 'none';
-      if (vis) L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${(1 - tmp.y) / 2 * h}px)`;
+      const ly = k === 'alt' ? Math.max(V.cov + 46, (1 - tmp.y) / 2 * h) : (1 - tmp.y) / 2 * h;   // подпись высоты не режется сверху
+      if (vis) L.el.style.transform = `translate(${(tmp.x + 1) / 2 * w}px, ${ly}px)`;
     }
   }
 
   // ---------------------------- обновление по данным ----------------------
   V.update = function (force) {
-    if (!V.ready || !origin) return;
+    if (!V.ready) return;
+    if (!origin) { if (o.pts().some((p) => p.lat && p.lon)) V.load(); return; }   // 3D открыли до взлёта - пришла первая точка
     const { i, s } = o.cur();
     const now = performance.now();
     if (force || i < builtIdx || (i !== builtIdx && now - lastBuild > 180)) { buildTrack(i); builtIdx = i; lastBuild = now; }
@@ -220,17 +321,16 @@ function make3D(o) {
     modelLine.geometry.setFromPoints([new THREE.Vector3(m.x, 0.4, m.z), m]); modelLine.computeLineDistances();
     modelLine.visible = s.alt > 2;
     modelRing.position.set(m.x, 0.5, m.z);
-    lbl.alt.pos.set(m.x, m.y + 7, m.z);
     lbl.alt.el.textContent = Math.round(s.alt) + ' м';
 
     const dtP = o.dtT != null ? o.pts().find((p) => p.t >= o.dtT) : null;
     dtMark.visible = !!dtP && s.t >= o.dtT && !!dtP.lat;
     lbl.dt.hide = !dtMark.visible;
-    if (dtMark.visible) { dtMark.position.copy(toV(dtP.lat, dtP.lon, dtP.alt)); lbl.dt.pos.copy(dtMark.position).y += 6; }
+    if (dtMark.visible) dtMark.position.copy(toV(dtP.lat, dtP.lon, dtP.alt));
 
     const me = o.me && o.me();
     phone.visible = !!me; lbl.me.hide = !me;
-    if (me) { phone.position.copy(toV(me[0], me[1], 3)); lbl.me.pos.copy(phone.position).y -= 2; }
+    if (me) phone.position.copy(toV(me[0], me[1], 0.5));
 
     if (follow && prevModel) { const d = m.clone().sub(prevModel); camera.position.add(d); controls.target.add(d); }
     prevModel = m.clone();
@@ -238,17 +338,55 @@ function make3D(o) {
 
   // ---------------------------- виды камеры -------------------------------
   V.view = function (kind) {
-    if (!V.ready || !center) return;
+    if (!V.ready || !center || !origin) return;
     const tgt = center.clone(); tgt.y = 30;
     const hf = 2 * Math.atan(Math.tan(camera.fov * D2R / 2) * Math.min(1, camera.aspect));
     const dist = span / (2 * Math.tan(hf / 2)) * 1.08;            // весь полёт влезает по ширине
     if (kind === 'top') { tgt.y = 0; camera.position.set(tgt.x, dist, tgt.z + 1); }
     else { camera.position.copy(tgt).add(new THREE.Vector3(-0.45, 0.5, 0.75).normalize().multiplyScalar(dist)); }
     controls.target.copy(tgt); controls.update();
+    fitFree(kind === 'top');
     setFollow(false);
     o.viewBtns.forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
     V.curView = kind;                                             // помню вид - чтобы перестроить при смене размера
   };
+  // сколько точек экрана сверху занято плашками поверх 3D (o.cover)
+  function coverTop(sel) {
+    const er = o.el.getBoundingClientRect(); let top = 0;
+    if (sel) document.querySelectorAll(sel).forEach((e) => { if (e.offsetParent) top = Math.max(top, e.getBoundingClientRect().bottom - er.top + 8); });
+    return top;
+  }
+  // весь полёт, старт и телефон - в свободной части экрана: ниже плашек, выше кнопок вида
+  function fitFree(fromTop) {
+    const w = o.el.clientWidth, h = o.el.clientHeight;
+    if (!w || !h) return;
+    const P = o.pts().filter((p) => p.lat && p.lon).map((p) => toV(p.lat, p.lon, Math.max(0, p.alt || 0)));
+    const me = o.me && o.me(); if (me) P.push(toV(me[0], me[1], 0));
+    P.push(new THREE.Vector3(0, 0, 0));
+    const last = o.pts()[o.pts().length - 1];
+    if (o.live && !(last && last.phase === 'landed')) {               // полёт идёт - запас места: 150 м вокруг и 120 м вверх
+      [[75, 0, 0], [-75, 0, 0], [0, 0, 75], [0, 0, -75], [0, 120, 0]].forEach((q) => P.push(new THREE.Vector3(center.x + q[0], q[1], center.z + q[2])));
+    }
+    const T = coverTop(o.coverView || o.cover) + 36, B = h - 12 - barH(), v = new THREE.Vector3();   // 36 - подпись высоты над моделью
+    if (B - T < 60) return;                                        // места нет - вид как есть
+    const minD = Math.max(controls.minDistance * 2, fromTop ? 2.2 * P.reduce((a, p) => Math.max(a, p.y), 0) : 0);   // сверху камера всегда заметно выше полёта
+    for (let k = 0; k < 12; k++) {
+      camera.updateMatrixWorld();
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (const p of P) {
+        v.copy(p).project(camera);
+        const x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+        x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      }
+      const d = camera.position.distanceTo(controls.target), q = Math.max((x1 - x0) / (w - 56), (y1 - y0) / (B - T));
+      const nd = Math.min(controls.maxDistance, Math.max(minD, d * Math.min(3, Math.max(0.6, q))));
+      const m = mPerPx(d), R = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 0), U = new THREE.Vector3().setFromMatrixColumn(camera.matrixWorld, 1);
+      const sh = R.multiplyScalar(((x0 + x1) / 2 - w / 2) * m).add(U.multiplyScalar(((T + B) / 2 - (y0 + y1) / 2) * m));
+      const off = camera.position.clone().sub(controls.target).setLength(nd);
+      controls.target.add(sh); camera.position.copy(controls.target).add(off); controls.update();
+    }
+  }
+  const barH = () => { if (V.tb == null) V.tb = parseFloat(getComputedStyle(o.el).getPropertyValue('--v3tb')) || 44; return V.tb + 48; };   // кнопки вида снизу
   function setFollow(on) {
     follow = on;
     if (on) V.curView = null;
@@ -267,13 +405,13 @@ function make3D(o) {
     const w = o.el.clientWidth, h = o.el.clientHeight;
     if (!w || !h) return;
     renderer.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix();
+    lineMats.forEach((m) => m.resolution.set(w, h));
   };
   function loop() {
     requestAnimationFrame(loop);
     if (!V.on) return;
     controls.update();
-    const k = Math.min(7, Math.max(1, camera.position.distanceTo(model.position) / 110));   // модель видно издалека
-    model.scale.setScalar(k); modelRing.scale.setScalar(k);
+    scaleMarks();                                                  // метки и модель - постоянного размера на экране
     renderer.render(scene, camera);
     placeLabels();
   }
@@ -288,4 +426,7 @@ const V3 = make3D({
   me: () => S.me,
   get dtT() { return MODE === 'real' ? LIVE.dtT : DT_AT; },   // момент DT: в живом режиме - когда таймер сказал DT
   viewBtns: $$('#v3tools [data-v]'), followBtn: $('#v3follow'),
+  live: true,
+  coverView: '#scr-pult .top .flight, #hud, #view3d .v3legend',
+  cover: '#scr-pult .top .flight, #hud',                       // плашки поверх 3D - точку не прятать под ними
 });

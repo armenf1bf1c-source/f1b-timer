@@ -640,6 +640,7 @@ async function dlRun() {
 const FD = { F: null, t: 0, play: false, speed: 5, i: 0 };
 let F3 = null;
 const f3opts = {
+  cover: '#fHud',                                                // плашка полного экрана - точку не прятать под ней
   el: $('#f3d'), msg: $('#f3dMsg'), labels: $('#f3dLabels'),
   pts: () => FD.F.pts, cur: () => ({ i: FD.i, s: FD.F.pts[FD.i] }), me: null, dtT: null,
   viewBtns: $$('#f3dTools [data-v]'), followBtn: $('#f3dFollow'),

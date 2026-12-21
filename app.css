@@ -623,3 +623,20 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .sure, .chipbtn.sure, .btn.sure, .btn-link.sure { background: var(--bad) !important; color: var(--bg) !important; border-color: var(--bad) !important; text-decoration: none; }
 #sWarn.st-ok { background: rgba(52, 211, 153, .1); border-color: rgba(52, 211, 153, .3); }
 #sWarn.st-plain { background: var(--surf); border-color: var(--line); color: var(--muted); }
+/* App_v22: карточка точки трека в 3D (нажатие на линию) - на месте кнопок вида, они прячутся */
+.v3-pick { position: absolute; left: 8px; right: 8px; bottom: var(--v3tb, 44px); z-index: 6; display: none;
+  background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 0 4px 8px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.picking .v3tools { display: none; }
+.picking .v3legend { display: none; }                        /* легенда не нужна, пока смотрю точку */
+.v3-pick-h { display: flex; align-items: center; gap: 10px; }
+.v3-pick-h b { font: 700 20px/1 var(--font-c); }
+.v3-pick-h span { color: var(--muted); font-size: 15px; font-weight: 600; }
+.v3-pick-x { margin-left: auto; width: 48px; height: 48px; display: grid; place-items: center; color: var(--muted); }
+.v3-pick-x::before { content: "✕"; font-size: 18px; }
+.v3-pick-g { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px 8px; padding-right: 6px; }
+.v3-pick-g div { display: flex; flex-direction: column; min-width: 0; }
+.v3-pick-g span { color: var(--muted); font-size: 15px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.v3-pick-g b { font: 700 18px/1.15 var(--font-c); white-space: nowrap; }
+.v3-pick-g small { font: 600 15px var(--font); color: var(--muted); margin-left: 2px; }
+.f3d { --v3tb: 12px; }
+@media (max-width: 380px) { #view3d .v3legend { display: none; } }   /* маленький экран: место - полёту */
