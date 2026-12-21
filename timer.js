@@ -367,7 +367,7 @@ function renderProfile() {
   for (const u of [0, 90, 180]) g += `<line x1="30" y1="${Y(u)}" x2="332" y2="${Y(u)}" stroke="rgba(255,255,255,.06)"/><text x="24" y="${Y(u) + 3.5}" fill="#8C97A6" font-size="10" text-anchor="end">${u}°</text>`;
   for (const [cs, l] of [[100, '1 с'], [1000, '10 с'], [6000, '1:00'], [12000, '2:00']]) if (cs < DT) g += `<text x="${X(cs)}" y="122" fill="#8C97A6" font-size="10" text-anchor="middle">${l}</text><line x1="${X(cs)}" y1="102" x2="${X(cs)}" y2="106" stroke="#4a5568"/>`;
   const on = S.map((s, i) => ({ ...s, i })).filter((s) => s.on).sort((a, b) => a.t - b.t);
-  let d = `M30 ${Y(PROG.ready)}`;                          // до старта серво в «Готов»
+  let d = `M30 ${Y(0)}`;                                   // до старта таймер закрыт - 0°
   on.forEach((s) => { d += ` H${f1(X(s.t))} V${f1(Y(s.u))}`; });
   d += ' H332';
   g += `<path d="${d} V100 H30 Z" fill="url(#pfF)"/>`;
@@ -415,7 +415,7 @@ function setU(v) {
 let svWhyAt = 0;
 function svWhy(t) { if (performance.now() - svWhyAt > 1500) { svWhyAt = performance.now(); toast(t); } }
 function startPlay() {
-  SV.play = { t0: performance.now(), t: 0, k: -1, u: PROG.ready };
+  SV.play = { t0: performance.now(), t: 0, k: -1, u: 0 };         // старт - с 0° (закрыт), как настоящий (F28)
   $('#sPlay').textContent = '■ Стоп';
   if (!SV.live) toast('Серво стоит — включи «Вживую», чтобы оно двигалось');
 }
@@ -431,7 +431,7 @@ function playStep(now) {
   const t = Tm * p * p;
   let k = -1;
   S.forEach((s, i) => { if (s.on && s.t <= t && (k < 0 || s.t >= S[k].t)) k = i; });
-  Object.assign(SV.play, { t, k, u: k < 0 ? PROG.ready : S[k].u });
+  Object.assign(SV.play, { t, k, u: k < 0 ? 0 : S[k].u });
   const x = SV.pfX(t), h = $('#pfHead');
   h.setAttribute('x1', x); h.setAttribute('x2', x); h.setAttribute('opacity', 1);
 }

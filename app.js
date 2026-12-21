@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 23;
+const BUILD = 24;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -681,4 +681,16 @@ function bind() {
 
 bind();
 // запуск - в конце live.js (там выбирается режим)
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js?v=' + BUILD).catch(() => {});
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // новая версия скачана: перезагрузиться, только если на экране ещё ничего не нажимали и нет связи
+  // с платой (иначе новая версия откроется в следующий раз)
+  let touched = false;
+  window.addEventListener('pointerdown', () => { touched = true; }, { capture: true, once: true });
+  navigator.serviceWorker.addEventListener('message', (e) => {
+    if (!e.data || !e.data.f1bBuild) return;
+    if (e.ports[0]) e.ports[0].postMessage('ok');
+    const busy = touched || typeof LIVE !== 'undefined' && (LIVE.L.timer.state !== 'off' || LIVE.L.pult.state !== 'off');
+    if (e.data.f1bBuild !== BUILD && !busy) location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
