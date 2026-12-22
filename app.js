@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 24;
+const BUILD = 25;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;

@@ -113,7 +113,7 @@ class Link {
     }
     if (this.state !== 'on') return;                         // до пароля данные не берём: программа и пары спрашиваются по первым данным
     if (j.id && ID_RE.test(j.id) && !IDS.list(this.kind).includes(j.id)) { IDS.add(j.id); LIVE.idsRender(); }   // запомнить номер
-    if (j.id) { this.idNow = j.id; if (KNOWN[j.id] !== this.dev) knownRemember(this.dev, j.id); }   // в следующий раз - без списка
+    if (j.id) this.idNow = j.id;
     this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j);
   }
   op(f) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }   // по одной операции за раз
@@ -175,30 +175,19 @@ const IDS = {
 
 // Список телефона. В списке - платы с именем F1B-... ИЛИ с сервисом F1B.
 // all = true: показать вообще все устройства вокруг (если плат в списке не видно).
-// ---- ЗНАКОМЫЕ ПЛАТЫ: после первого подключения телефон соединяется сам, без списка.
-//      KNOWN[номер] = устройство; связь "устройство телефона -> номер" хранится в телефоне.
-const KNOWN = {};
-function knownRemember(dev, id) {
-  if (!dev || !id) return;
-  KNOWN[id] = dev;
-  if (dev.id) localStorage.setItem('f1b.devid.' + dev.id, id);
-}
-function knownLoad() {                       // устройства, которые этот сайт уже видел (если браузер умеет)
-  if (MOCK || !hasBt() || !navigator.bluetooth.getDevices) return;
-  navigator.bluetooth.getDevices().then((list) => {
-    for (const d of list) { const id = localStorage.getItem('f1b.devid.' + d.id); if (id && !KNOWN[id]) KNOWN[id] = d; }
-  }).catch(() => {});
-}
+// Нажатие ВСЕГДА открывает список (F30): молча соединяться с платой, запомненной раньше, нельзя -
+// если она не отвечает, нажатие пропадает, а потом список без нового нажатия телефон не откроет.
 function btRequest(kind, all) {
   const id = kind && !all ? IDS.sel(kind) : '';
   if (MOCK) return Promise.resolve(mockDevice(kind || 'pult', id));
-  if (id && KNOWN[id]) return Promise.resolve(KNOWN[id]);   // знакомая плата - сразу соединяться, без списка
   // по номеру - в списке телефона только моя плата. Номер плата передаёт как код сервиса
   // (iPhone запоминает старое имя платы, по имени F1B-0T000 не находил); имя - запасной путь.
   // запасной путь - только платы F1B (не все устройства вокруг)
   const opt = all ? { filters: [{ services: [F1B_UUID.svc] }, { namePrefix: 'F1B-' }], optionalServices: [F1B_UUID.svc] }
     : { filters: [{ services: [idUuid(id)] }, { name: 'F1B-' + id }], optionalServices: [F1B_UUID.svc, idUuid(id)] };
-  return navigator.bluetooth.requestDevice(opt);
+  // Bluetooth телефона ещё просыпается - отказ приходит сразу (человек так быстро список не закроет): повторить сам
+  const t0 = performance.now(), ask = () => navigator.bluetooth.requestDevice(opt);
+  return ask().catch((e) => { if (performance.now() - t0 > 400) throw e; return new Promise((r) => setTimeout(r, 300)).then(ask); });
 }
 // таймер это или пульт: по имени, а если имени нет - спросить у самой платы (поле dev в STATUS)
 async function btKind(dev, wanted) {
@@ -357,9 +346,10 @@ const LIVE = {
     } else if (l.state === 'connecting') s = 'подключаюсь…';
     else if (l.state === 'lost') s = '<span class="warn-t">связь потеряна — переподключаю…</span>';
     else s = 'не подключён';
-    el.innerHTML = `<div class="dev-ico">${KIND[k].ico}</div>
+    const h = `<div class="dev-ico">${KIND[k].ico}</div>
       <div class="dev-mid"><div class="dev-t">${KIND[k].t}</div><div class="dev-n mono">${l.name}</div><div class="dev-s">${s}</div></div>
       <div class="dev-go">${I.go}</div>`;
+    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }   // не трогать кнопку без нужды: нажатие в этот миг пропадало
   },
   async pickCard(k, all) {
     const l = k && this.L[k];
@@ -372,7 +362,6 @@ const LIVE = {
       $('#idIn').value = k === 'timer' ? '0T' : '0P'; $('#idIn').focus();
       return;
     }
-    const usedKnown = !!(k && !all && KNOWN[IDS.sel(k)]);
     try {
       const dev = await btRequest(k, all);                // сразу из нажатия - иначе iPhone не покажет список
       this.err = '';
@@ -384,10 +373,7 @@ const LIVE = {
     } catch (e) {
       if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
       if (e && e.name === 'NotFoundError') { this.err = `Список закрыт без выбора. Если платы ${k ? IDS.sel(k) : ''} в списке не было — включи её кнопкой WAKE и проверь номер.`; this.showAll = true; }
-      else if (usedKnown) {                                 // знакомая плата не ответила - в следующий раз через список
-        delete KNOWN[IDS.sel(k)];
-        this.err = `Плата ${IDS.sel(k)} не ответила. Она включена?`; toast('Плата не ответила');
-      } else { this.err = 'Ошибка: ' + ((e && (e.name && e.name !== 'Error' ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast(e && e.name === 'Error' && /номер/.test(e.message) ? e.message : 'Не подключилось'); }
+      else { this.err = 'Ошибка: ' + ((e && (e.name && e.name !== 'Error' ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast(e && e.name === 'Error' && /номер/.test(e.message) ? e.message : 'Не подключилось'); }
       if ($('#scr-pick').classList.contains('active')) this.cards();
     } finally { $('#connecting').classList.remove('show'); }
   },
@@ -928,7 +914,6 @@ function mockDevice(kind, want) {
 //  ЗАПУСК
 // ============================================================================
 (function liveStart() {
-  knownLoad();
   if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; $('#idBox').style.display = 'none'; }
   $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
   $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
