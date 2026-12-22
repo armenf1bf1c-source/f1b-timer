@@ -1,0 +1,201 @@
+/* ============================================================================
+   НОВЫЙ ДИЗАЙН (Claude Design, утверждён 23.12.2026): Программа, Серво, Звук и блинкер, Настройки.
+   Подключается ВНУТРИ этих экранов (shadow DOM, screens.js): старый app.css сюда не попадает и наоборот.
+   Шрифт Science Gothic - в lib/fonts.css. Правила: docs/DESIGN.md, раздел 11.
+   ========================================================================== */
+/* ---------- 2. Цвета: день и ночь ---------- */
+.phone{
+  --font:"Science Gothic",Arial,sans-serif;
+  --acc:#FFC928;            /* жёлтый LOLID: выбранное и главное действие */
+  --ink:#14130F;            /* текст на жёлтом */
+  --r:14px;                 /* углы рамок, как в «Таблетнице» */
+  --r-main:16px;            /* углы нижней главной кнопки */
+  --bw:1.5px;               /* толщина рамки */
+}
+.phone{color-scheme:light;
+  --bg:#FFFFFF; --surf:#F1F0EC; --sel:#FFF6D6;
+  --text:#151513; --muted:#5A5852; --dead:#77746C;
+  --frame:#8F8B81; --line:#D9D6CE; --rail:#B5B1A7; --tick:#8E8A80;
+  --green:#14764A; --red:#C22E19; --warn:#8F4B00;
+  --w-num:200; --w:285; --w-btn:310}          /* толщина: крупные числа, текст, кнопка */
+.phone[data-look="night"]{color-scheme:dark;
+  --bg:#0E0E0D; --surf:#1C1C1A; --sel:#211D10;
+  --text:#F4F2EC; --muted:#ADAAA1; --dead:#8B887F;
+  --frame:#6E6B63; --line:#33312D; --rail:#55534C; --tick:#8B887F;
+  --green:#7CC79D; --red:#FF7A66; --warn:#F2B04A;
+  --w-num:190; --w:255; --w-btn:285}          /* ночью светлые буквы кажутся толще, поэтому тоньше */
+
+/* ---------- 3. Экран и размеры ---------- */
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+.phone{position:relative;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;
+  display:flex;flex-direction:column;gap:var(--gap);
+  padding:calc(var(--pt) + env(safe-area-inset-top)) 18px calc(var(--pb) + env(safe-area-inset-bottom));
+  background:var(--bg);color:var(--text);
+  font-family:var(--font);font-size:16px;font-weight:var(--w);line-height:1.3;
+  font-variant-numeric:lining-nums tabular-nums;           /* цифры одной ширины: числа не прыгают */
+  transition:background-color .25s,color .25s;
+  /* обычный экран iPhone в Bluefy, высота до 800 */
+  --head:48px;--pt:8px;--pb:10px;--gap:8px;--h1:21px;--send:54px;
+  --opt:48px;--sheet-gap:6px;--sheet-pt:12px;--sheet-pb:10px;
+  --tile:52px;--num:92px;--num-gap:10px;--lever:80px;--row:48px;
+  --lane:60px;--big:60px;--note:20px;--row-inset:1.5px;--row-px:14px;--row-gap:12px}
+.phone[data-h="tall"]{                                      /* высота больше 800 (ставит f1b.js) */
+  --head:54px;--pb:18px;--gap:14px;--h1:22px;--send:60px;
+  --opt:54px;--sheet-gap:10px;--sheet-pt:20px;--sheet-pb:16px;
+  --tile:62px;--num:108px;--num-gap:24px;--lever:104px;--row:56px;
+  --lane:68px;--note:26px;--row-inset:3px}
+.phone[data-w="narrow"]{--num:80px;--big:51px;--row-px:11px;--row-gap:9px}   /* ширина меньше 390 */
+.phone.is-prog{--pt:4px;--pb:8px;--gap:4px;--h1:20px;--send:52px}
+.phone.is-prog[data-h="tall"]{--pt:8px;--pb:18px;--gap:10px;--h1:22px;--send:60px}
+
+:where(.phone) :where(button,input){font:inherit;color:inherit}
+:where(.phone) button{margin:0;padding:0;border:0;background:none;cursor:pointer;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+.phone button:active{opacity:.72}
+.phone :is(button,input,a):focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.phone h1,.phone h2{margin:0;font-weight:var(--w)}
+.ic{flex:none;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 4. Шапка ---------- */
+.head{display:flex;align-items:center;gap:4px;height:var(--head);flex:none}
+.head h1{font-size:var(--h1);line-height:1.1;white-space:nowrap}
+.head .demo{display:block;font-size:15px;line-height:1;color:var(--muted)}
+.head .grow{flex:1}
+.icon-btn{flex:none;width:48px;height:48px;display:flex;align-items:center;justify-content:center}
+.icon-btn.back{margin-left:-14px}
+.icon-btn.end{margin-right:-12px}
+.model-btn{flex:none;height:48px;padding:0 4px 0 10px;display:flex;align-items:center;gap:4px}
+.model-btn span{max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- 5. Переключатель: зелёный = работает ---------- */
+.sw-btn{flex:none;height:48px;display:flex;align-items:center;gap:10px}
+.sw-btn>.word{color:var(--muted)}
+.sw{position:relative;flex:none;width:52px;height:28px;border-radius:14px;border:var(--bw) solid var(--rail);transition:border-color .2s}
+.sw::after{content:"";position:absolute;top:2.5px;left:2.5px;width:20px;height:20px;border-radius:10px;background:var(--dead);transition:left .2s,background .2s}
+[aria-checked="true"]>.sw{border-color:var(--green)}
+[aria-checked="true"]>.sw::after{left:26.5px;background:var(--green)}
+[aria-checked="true"].no-link>.sw{border-color:var(--rail)}      /* включено, но связи нет */
+[aria-checked="true"].no-link>.sw::after{background:var(--dead)}
+
+/* ---------- 6. Главная кнопка внизу: она же показывает состояние ---------- */
+.send{position:relative;overflow:hidden;flex:none;height:var(--send);padding:0 12px;
+  border:var(--bw) solid var(--s-bd);border-radius:var(--r-main);background:var(--s-bg);color:var(--s-fg);
+  display:flex;align-items:center;justify-content:center;gap:12px;transition:background .18s,color .18s}
+.send .txt{display:flex;flex-direction:column;align-items:flex-start;line-height:1.15;text-align:left}
+.send b{font-size:17px;font-weight:var(--w-btn)}
+.send .txt{min-width:0}
+.send small{font-size:15px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.send .bar{position:absolute;left:0;bottom:0;width:100%;height:3px;background:currentColor;transform-origin:0 50%;transform:scaleX(0)}
+.send            {--s-bg:var(--bg);  --s-fg:var(--green);--s-bd:var(--bg)}     /* same: совпадает */
+.send.is-changed {--s-bg:var(--acc); --s-fg:var(--ink);  --s-bd:var(--acc)}
+.send.is-sure    {--s-bg:var(--text);--s-fg:var(--bg);   --s-bd:var(--text)}
+.send.is-sending,
+.send.is-conn    {--s-bg:var(--surf);--s-fg:var(--text); --s-bd:var(--surf)}
+.send.is-sent    {--s-bd:var(--green)}
+.send.is-no      {--s-fg:var(--red); --s-bd:var(--red)}
+.send.is-off     {--s-fg:var(--text);--s-bd:var(--red)}
+.send.is-bad     {--s-fg:var(--warn);--s-bd:var(--warn)}
+
+/* ---------- 7. Окно снизу, кнопки выбора, поля ---------- */
+.sheet-bg{position:absolute;inset:0;z-index:5;background:rgba(0,0,0,.6);display:flex;flex-direction:column;justify-content:flex-end}
+.sheet{max-height:calc(100% - env(safe-area-inset-top) - 12px);overflow-y:auto;background:var(--bg);border-radius:24px 24px 0 0;
+  padding:var(--sheet-pt) 18px calc(var(--sheet-pb) + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:var(--sheet-gap)}
+.sheet h2{font-size:21px;line-height:1.15}
+.sheet h2.part{margin-top:4px;padding-top:var(--sheet-gap);border-top:1px solid var(--line);font-size:18px}
+.sheet .lab{display:flex;justify-content:space-between;color:var(--muted);line-height:24px}
+.sheet p{margin:0;color:var(--muted)} .sheet #readWhy{color:var(--red)}
+.opts{display:flex;gap:8px;margin-top:-4px;flex:none}
+.opts button{flex:1 1 auto;min-width:0;height:var(--opt);padding:0 8px;border:var(--bw) solid var(--frame);border-radius:var(--r);white-space:nowrap;transition:background .18s}
+.opts button[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--bg)}
+.btn{flex:none;height:var(--opt);border:var(--bw) solid var(--frame);border-radius:var(--r);display:flex;align-items:center;justify-content:center;gap:10px}
+.btn:disabled{color:var(--dead)}
+.btn.plain{border:0;background:var(--surf);font-size:17px}
+.btn.main{height:54px;padding:0 20px;border:0;background:var(--acc);color:var(--ink);font-size:17px;font-weight:var(--w-btn)}
+.line{flex:none;min-height:48px;display:flex;align-items:center;gap:12px;text-align:left}
+.line .txt{flex:1;display:flex;flex-direction:column;line-height:1.25;font-size:17px}
+.line small{font-size:15px;color:var(--muted)}
+.field{min-width:0;height:54px;padding:0 14px;border:var(--bw) solid var(--frame);border-radius:var(--r);background:var(--bg);color:var(--text);font-size:18px;-webkit-appearance:none;appearance:none}
+.field.code{width:92px;height:50px;padding:0;text-align:center;font-size:22px}
+.name-row{flex:none;display:flex;gap:8px}
+.name-row .field{flex:1}
+.model{flex:none;display:flex;align-items:center;gap:8px;height:56px}
+.model>span{flex:1;min-width:0;font-size:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.model button{height:48px;padding:0 16px;border:var(--bw) solid var(--frame);border-radius:var(--r)}
+.model button.del{border:0;padding:0 14px;color:var(--red)}
+
+.line .st{flex:none;color:var(--muted)}                       /* данные в «Настройках»: справа */
+.line .st.is-on{color:var(--green)} .line .st.is-lost{color:var(--red)}
+.sheet .part+.line{margin-top:-4px}
+
+/* ---------- 7а. ЗВУК И БЛИНКЕР ---------- */
+.signals{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column}
+.signals .line{min-height:72px;border-bottom:1px solid var(--line)}
+
+/* ---------- 8. СЕРВО ---------- */
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:none}
+.tile{height:var(--tile);border:var(--bw) solid var(--frame);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;white-space:nowrap;transition:background .18s,border-color .18s}
+.tile small{font-size:15px;color:var(--muted)}
+.tile span{font-size:18px;line-height:24px}
+.tile.is-dt{grid-column:span 2;border-color:var(--red);color:var(--red)}
+.tile.is-dt small{color:var(--red)}
+.tile.is-off{border-color:var(--line);color:var(--dead)}
+.tile.is-off span{font-size:15px}
+.tile.is-hit{border-color:var(--warn);color:var(--warn)}           /* в неё упёрлись */
+.tile[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--ink)}
+.tile[aria-pressed="true"] small{color:var(--ink)}
+.angle{flex:1;min-height:0;display:flex;flex-direction:column}
+.angle-head{display:flex;justify-content:space-between;align-items:center;height:48px;flex:none}
+.angle-head h2{font-size:18px}
+.angle-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--num-gap)}
+.angle-num{position:relative;font-size:var(--num);font-weight:var(--w-num);line-height:.9;letter-spacing:-.02em;transition:color .2s}
+.angle-num::after{content:"°";position:absolute;left:100%;top:0;margin-left:.02em;font-weight:100}
+.angle-note{display:flex;align-items:center;gap:8px;height:26px;white-space:nowrap}
+.lever{position:relative;flex:none;height:var(--lever);margin:0 -8px;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+.lever-row{position:absolute;inset:0;display:flex;align-items:center}
+.lever-row button{flex:none;width:64px;height:100%;display:flex;align-items:center;justify-content:center}
+.lever-row i{flex:1;height:1px;background:var(--rail)}
+.lever-pull{position:absolute;top:50%;height:2px;margin-top:-1px;background:var(--acc)}
+.lever-knob{position:absolute;left:50%;top:50%;width:68px;height:68px;margin:-34px 0 0 -34px;border-radius:34px;background:var(--text);color:var(--bg);display:flex;align-items:center;justify-content:center;transition:transform .2s cubic-bezier(.2,.9,.3,1.2)}
+.lever.is-dead .lever-row{color:var(--dead)}
+.lever.is-dead .lever-knob{background:var(--rail)}
+.under{display:flex;justify-content:space-between;gap:8px;flex:none;height:var(--row);margin:0 -10px}
+.under button{flex:none;min-width:96px;padding:0 10px;border-radius:var(--r-main);display:flex;align-items:center;gap:8px;white-space:nowrap}
+.under .play{justify-content:center;gap:6px}
+.under button:disabled{color:var(--dead)}
+.under .play.is-on{background:var(--text);color:var(--bg)}
+
+/* ---------- 9. ПРОГРАММА ---------- */
+.rows{flex:1;min-height:0;display:flex;flex-direction:column}
+.row{position:relative;flex:1 1 48px;min-height:0;padding:0 var(--row-px);display:flex;align-items:center;gap:var(--row-gap)}
+.row::before{content:"";position:absolute;inset:var(--row-inset) 0;border:var(--bw) solid var(--frame);border-radius:var(--r);transition:border-color .18s,background .18s}
+.row-main{position:relative;flex:1;min-width:0;height:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;white-space:nowrap}
+.row-main>span{display:flex;align-items:baseline;gap:8px}
+.row-main>span+span{gap:5px}
+.row .name{font-size:17px}
+.row .val{font-size:20px;line-height:1}
+.row small{font-size:15px;color:var(--muted)}
+.row .unit{width:10px}
+.row-sw{position:relative;flex:none;width:52px;height:48px;display:flex;align-items:center}
+.row.is-dt{color:var(--red)} .row.is-dt::before{border-color:var(--red)}
+.row.is-off{color:var(--dead)} .row.is-off::before{border-color:var(--line)}
+.row.is-hit .val{color:var(--warn)} .row.is-hit::before{border-color:var(--warn)}
+.row.is-sel{flex:1.45 1 74px}
+.row.is-sel::before{border:2px solid var(--acc);background:var(--sel)}
+.row.is-sel .val{font-size:var(--big);font-weight:var(--w-num);letter-spacing:-.02em}
+.row.is-sel.is-long .val{font-size:calc(var(--big)*.7)}        /* 12,00 из старой программы */
+.row.is-sel .sub{display:none}
+.note{flex:none;height:var(--note);display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:nowrap;color:var(--muted)}
+.note.is-warn>span{color:var(--warn)}
+.note button{flex:none;height:48px;margin:-14px -8px;padding:0 8px;color:var(--text);display:flex;align-items:center;gap:6px}
+.lanes{flex:none}
+.lane{height:var(--lane);margin:0 -8px;display:flex;-webkit-user-select:none;user-select:none}
+.lane>button{flex:none;width:64px;display:flex;align-items:center;justify-content:center;touch-action:none}
+.lane-pad{flex:1;position:relative;touch-action:none;cursor:grab;display:flex;align-items:center;justify-content:center}
+.lane-pad i{position:absolute;inset:0;background:linear-gradient(90deg,var(--tick) 1.5px,transparent 1.5px) repeat-x 0 50%/14px 28px;
+  -webkit-mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}
+.lane.fine .lane-pad i{background-size:7px 14px}
+.lane-pad span{position:relative;padding:6px 12px;background:var(--bg);white-space:nowrap;pointer-events:none}
+.lanes.is-dead button{color:var(--dead)}
+.lanes.is-dead i{--tick:var(--rail)}
+
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}

@@ -1,5 +1,5 @@
 // ============================================================================
-//  timer.js - раздел "Таймер": Программа, Серво вживую, Полёты.
+//  timer.js - раздел "Таймер": данные программы и Полёты. Экраны Программа, Серво, Звук и блинкер - screens.js (App_v26).
 //  Серво: в настоящем режиме двигает серво таймера по Bluetooth (Timer_v9, только на земле).
 //  Пока ДЕМО: "таймер" живёт в памяти телефона. Когда подключим Bluetooth,
 //  чтение/отправка и движение серво пойдут в настоящий таймер.
@@ -12,7 +12,7 @@
 //  Каждое следующее включённое положение 1..7 БОЛЬШЕ предыдущего (просьба Армена).
 // ============================================================================
 'use strict';
-const NS = 7, LAST = NS - 1, PREP = 7, READY = 8, UMAX = 180;
+const LAST = 6;                                         // команда 7 = DT
 const STEP_DEF = [[20, 44, 1], [450, 74, 1], [3400, 104, 1], [3500, 134, 1], [3600, 140, 0], [3700, 150, 0], [18100, 164, 1]];   // Simplicity x2 = градусы
 const PROG_DEF = { name: 'F1B-1', steps: STEP_DEF.map(([t, u, on]) => ({ t, u, on: !!on })), prep: 44, ready: 14, sound: true, rb: false, blinker: false, code: '0000' };
 const clone = (o) => JSON.parse(JSON.stringify(o));
@@ -21,24 +21,6 @@ const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } cat
 let PROG = load('f1b.prog3', clone(PROG_DEF));          // что на экране
 PROG.steps[0].on = true;                                // v17: команда 1 (винт) всегда включена
 let INTIMER = load('f1b.intimer3', clone(PROG_DEF));    // что сейчас в таймере (демо)
-const ST = () => PROG.steps;
-const stepName = (i) => (i === PREP ? 'Подготовка' : i === READY ? 'Готов' : i === LAST ? 'DT' : 'Команда ' + (i + 1));
-const canOff = (i) => i > 0 && i < LAST;                // команды 2..6 можно выключить; 1 (винт) и DT - нет
-// положение серво шага: 0..6 - команды, 7 - подготовка, 8 - готов
-const uOf = (i) => (i === PREP ? PROG.prep : i === READY ? PROG.ready : ST()[i].u);
-const onOf = (i) => (i >= PREP ? true : ST()[i].on);
-// границы положения команды i: больше предыдущей включённой, меньше следующей
-function uBounds(i) {
-  if (i >= PREP) return [1, UMAX, -1, -1];
-  const S = ST(); let lo = i < LAST ? 1 : 1, hi = UMAX, p = -1, n = -1;
-  for (let k = i - 1; k >= 0; k--) if (S[k].on) { lo = S[k].u + 1; p = k; break; }
-  for (let k = i + 1; k <= LAST; k++) if (S[k].on) { hi = S[k].u - 1; n = k; break; }
-  return [lo, hi, p, n];
-}
-// значок винта (две лопасти)
-const PROP = (s = 22) => `<svg viewBox="-12 -12 24 24" width="${s}" height="${s}"><g fill="currentColor" transform="rotate(-30)"><path d="M2 -2.8 C6 -6.2 11.4 -5.4 11.8 -1.8 C12 0.8 7.5 2.6 2 2.6 Z"/><path d="M-2 2.8 C-6 6.2 -11.4 5.4 -11.8 1.8 C-12 -0.8 -7.5 -2.6 -2 -2.6 Z"/></g><circle r="3.4" fill="currentColor"/><circle r="1.3" fill="#181D26"/></svg>`;
-const badge = (i, cls = '') => `<span class="badge ${i === LAST ? 'dt' : i >= PREP ? 'gnd' : ST()[i].on ? 'acc' : 'mute'} ${cls}">${i === LAST ? 'DT' : i + 1}</span>`;
-
 // время: сотые секунды -> текст
 function fmtT(cs, dt) {
   const s = cs / 100;
@@ -46,429 +28,10 @@ function fmtT(cs, dt) {
   if (s < 10) return s.toFixed(2).replace('.', ',');
   return s.toFixed(1).replace('.', ',');
 }
-const unitT = (cs, dt) => (dt || cs >= 6000 ? 'мин' : 'с');
-const fmtU = (u) => Math.round(u) + '°';
-// сравниваю только то, что хранит таймер: шаги, звук, Ringing-Blinking, блинкер
-const noName = (p) => JSON.stringify({ steps: p.steps.map((s) => (s.on ? s : { t: s.t, u: 0, on: false })), prep: p.prep, ready: p.ready, sound: !!p.sound, rb: !!p.rb, blinker: !!p.blinker });
-const dirty = () => noName(PROG) !== noName(INTIMER);
-function persist() { save('f1b.prog3', PROG); renderSync(); }
-
-// ---------------------------- проверка программы -----------------------------
-// Включённые шаги должны идти по времени и раньше DT; положения - по возрастанию.
-function progIssues() {
-  const res = {}, S = ST();
-  let prev = -1, prevI = -1, pu = -1, puI = -1;
-  for (let i = 0; i <= LAST; i++) {
-    if (!S[i].on) continue;
-    if (i < LAST && S[i].t <= prev) res[i] = `раньше, чем «${stepName(prevI)}» — поправь время`;
-    else if (i < LAST && S[i].t >= S[LAST].t) res[i] = 'позже DT — не сработает';
-    else if (S[i].u <= pu) res[i] = `положение ${fmtU(S[i].u)} — должно быть больше, чем у «${stepName(puI)}» (${fmtU(pu)})`;
-    if (i < LAST) { prev = S[i].t; prevI = i; }
-    pu = S[i].u; puI = i;
-  }
-  return res;
-}
-// соседние включённые шаги (по номеру) - для проверки и автоматического времени
-function neighbours(i) {
-  const S = ST();
-  let p = -1, n = LAST;
-  for (let k = i - 1; k >= 0; k--) if (S[k].on) { p = k; break; }
-  for (let k = i + 1; k < LAST; k++) if (S[k].on) { n = k; break; }
-  return [p, n];
-}
-// включить/выключить промежуточный шаг; при включении время ставлю между соседями, если оно не подходит
-function toggleStep(i, quiet) {
-  if (!canOff(i)) return;
-  const s = ST()[i];
-  s.on = !s.on;
-  if (s.on) {
-    const [p, n] = neighbours(i), tp = p < 0 ? 0 : ST()[p].t, tn = ST()[n].t, q = tn - tp > 1000 ? 100 : 10;
-    if (s.t <= tp || s.t >= tn) s.t = Math.round((tp + tn) / 2 / q) * q;
-    const [lo, hi] = uBounds(i);                             // положение - между соседями
-    if (s.u < lo || s.u > hi) s.u = Math.round((lo + Math.max(lo, hi)) / 2);
-  }
-  persist();
-  if (!quiet) toast(`${stepName(i)} ${s.on ? 'включена' : 'выключена'}`);
-}
-
-// ---------------------------- синхронизация с таймером (демо) ----------------
-function syncHtml() {
-  const d = dirty(), bad = Object.keys(progIssues()).length;
-  return `<div class="st"><span class="dot ${d ? '' : 'ok'}" style="${d ? 'background:var(--warn)' : ''}"></span>
-      <span>${d ? 'Изменено — ещё не в таймере' : 'Совпадает с таймером'}<small>${bad ? 'есть ошибки в программе' : 'модель ' + PROG.name}</small></span></div>
-    <button class="chipbtn" data-act="read">Прочитать</button>
-    <button class="chipbtn ${d ? 'acc' : ''}" data-act="send">Отправить</button>`;
-}
-function renderSync() {
-  for (const id of ['#pSync', '#sSync']) $(id).innerHTML = syncHtml();
-  $('#pModel').innerHTML = `${PROG.name} <span style="opacity:.6">▾</span>`;
-}
-async function syncAct(act, el) {
-  if (act === 'send' && !sure('send', 'Отправить программу в таймер', el)) return;
-  if (typeof MODE !== 'undefined' && MODE === 'real') {        // настоящий таймер по Bluetooth (Timer_v10)
-    const l = LIVE.L.timer;
-    if (l.state !== 'on') { toast('Сначала подключи таймер'); return; }
-    if (act === 'send' && Object.keys(progIssues()).length) { toast('Сначала поправь ошибки в программе'); return; }
-    try {
-      if (act === 'read') {
-        const p = await LIVE.progRead();
-        PROG = { ...PROG, ...p }; persist(); renderProg(); renderServo();
-        toast('Программа прочитана из таймера ✓');
-      } else {
-        toast('Отправляю в таймер…');
-        const { r } = await l.send('pset ' + LIVE.progText(PROG));
-        if (r === 'pset ok') { INTIMER = clone(PROG); save('f1b.intimer3', INTIMER); renderSync(); toast('В таймере ✓ — таймер пискнул'); }
-        else toast(r.startsWith('pset no') ? 'Таймер не принял: ' + r.replace(/^pset no:?\s*/, '') : 'Таймер ответил: ' + r);
-      }
-    } catch (e) { toast((act === 'read' ? 'Не прочитал: ' : 'Не отправил: ') + e.message); }
-    return;
-  }
-  if (act === 'read') {
-    PROG = { ...clone(INTIMER), name: PROG.name }; persist(); renderProg(); renderServo();
-    toast('Программа прочитана из таймера');
-  } else if (act === 'send') {
-    if (Object.keys(progIssues()).length) { toast('Сначала поправь ошибки в программе'); return; }
-    toast('Отправляю в таймер…');
-    setTimeout(() => { INTIMER = clone(PROG); save('f1b.intimer3', INTIMER); renderSync(); toast('В таймере ✓ — таймер пискнул'); }, 900);
-  }
-}
-
-// ============================================================================
-//  ПРОГРАММА
-// ============================================================================
-function renderTimeline() {
-  const S = ST(), x0 = 14, x1 = 326, DT = S[LAST].t;
-  const X = (cs) => x0 + (x1 - x0) * Math.sqrt(Math.min(cs, DT) / DT);     // начало растянуто
-  let g = `<line x1="${x0}" y1="46" x2="${x1}" y2="46" stroke="#343D4C" stroke-width="4" stroke-linecap="round"/>`;
-  g += `<line x1="${x0}" y1="46" x2="${x1}" y2="46" stroke="#34D399" stroke-width="4" stroke-linecap="round" opacity=".35"/>`;
-  for (const [cs, l] of [[100, '1 с'], [1000, '10 с'], [6000, '1:00'], [12000, '2:00']]) {
-    if (cs >= DT) continue;
-    g += `<line x1="${X(cs)}" y1="52" x2="${X(cs)}" y2="57" stroke="#4a5568" stroke-width="1.5"/><text x="${X(cs)}" y="70" fill="#8C97A6" font-size="10" text-anchor="middle">${l}</text>`;
-  }
-  const iss = progIssues();
-  let lastX = -99, lift = 0;
-  for (let i = 0; i < LAST; i++) {
-    if (!S[i].on) continue;                                           // выключенные на шкале не рисую
-    const x = X(S[i].t);
-    lift = x - lastX < 16 ? (lift ? 0 : 1) : 0; lastX = x;              // близкие метки - через одну выше
-    const y = lift ? 13 : 31, c = iss[i] ? '#FB923C' : '#FFC928';
-    g += `<line x1="${x}" y1="${y + 7}" x2="${x}" y2="46" stroke="${c}" stroke-width="1.5"/><circle cx="${x}" cy="${y}" r="8" fill="${c}"/>`;
-    g += `<text x="${x}" y="${y + 3.6}" fill="#1A1400" font-size="10.5" font-weight="700" text-anchor="middle">${i + 1}</text>`;
-  }
-  g += `<circle cx="${x1}" cy="46" r="9" fill="#F87171"/><text x="${x1}" y="49.5" fill="#2a0606" font-size="9" font-weight="700" text-anchor="middle">DT</text>`;
-  g += `<text x="${x1}" y="88" fill="#F87171" font-size="11" font-weight="700" text-anchor="end">${fmtT(DT, true)}</text>`;
-  g += `<text x="${x0}" y="88" fill="#8C97A6" font-size="11" font-weight="600">старт</text>`;
-  $('#pTl').innerHTML = g;
-}
-function stepSub(i, iss) {
-  const s = ST()[i];
-  if (iss[i]) return `<div class="li-s bad">${iss[i]}</div>`;
-  return `<div class="li-s">${s.on ? 'серво → ' + fmtU(s.u) + (i === 0 ? ' · винт' : '') : 'выключена'}</div>`;
-}
-function renderProg() {
-  const iss = progIssues(), S = ST();
-  $('#pList').innerHTML = S.map((s, i) => `<div class="li ${s.on ? '' : 'off'}" data-n="${i}">${badge(i)}
-      <span class="li-m"><div class="li-t">${i === LAST ? 'DT — время полёта' : stepName(i)}</div>${stepSub(i, iss)}</span>
-      <span class="li-v num" ${i === LAST ? 'style="color:var(--bad)"' : ''}>${fmtT(s.t, i === LAST)}<small>${unitT(s.t, i === LAST)}</small></span>
-      ${canOff(i) ? `<span class="sw ${s.on ? 'on' : ''}" data-sw="${i}"></span>` : '<span class="sw-ph"></span>'}</div>`).join('');
-  $$('#pList .li').forEach((b) => b.addEventListener('click', (e) => {
-    if (b.dataset.info) return;
-    const n = +b.dataset.n;
-    if (e.target.closest('[data-sw]')) { toggleStep(n); renderProg(); } else editTime(n);
-  }));
-
-  const sets = [['sound', 'Звук', 'писк при взводе и старте'], ['rb', 'Ringing-Blinking', 'после полёта пищит и мигает — легче найти'], ['blinker', 'Блинкер', 'вспышки светодиода в полёте']];
-  $('#pSet').innerHTML = sets.map(([k, t, s]) => `<button class="li" data-k="${k}"><span class="li-m"><div class="li-t">${t}</div><div class="li-s">${s}</div></span><span class="sw ${PROG[k] ? 'on' : ''}"></span></button>`).join('')
-    + `<button class="li" data-k="code"><span class="li-m"><div class="li-t">Код Radio DT</div><div class="li-s">пульт и таймер должны иметь один код</div></span><span class="li-v num">${PROG.code}</span></button>`;
-  $$('#pSet .li').forEach((b) => b.addEventListener('click', () => {
-    const k = b.dataset.k;
-    if (k === 'code') { const v = prompt('Код Radio DT (4 цифры)', PROG.code); if (v && /^\d{4}$/.test(v)) PROG.code = v; else if (v) toast('Нужно 4 цифры'); }
-    else PROG[k] = !PROG[k];
-    persist(); renderProg();
-  }));
-  renderTimeline();
-  renderSync();
-}
-
-// ---- окно правки времени
-let teN = 0;
-function parseT(str) {                                      // "34", "0,2", "3:01" -> сотые
-  str = String(str).trim().replace(',', '.');
-  let s;
-  if (str.includes(':')) { const [m, ss] = str.split(':'); s = (+m) * 60 + (+ss || 0); } else s = +str;
-  return isFinite(s) ? Math.round(s * 100) : NaN;
-}
-function teShow(cs) {
-  const dt = teN === LAST;
-  $('#teIn').value = dt || cs >= 6000 ? fmtT(cs, true) : fmtT(cs);
-  $('#teUnit').textContent = unitT(cs, dt);
-  const steps = dt ? [[-1000, '−10 с'], [-100, '−1 с'], [100, '+1 с'], [1000, '+10 с']]
-    : cs < 1000 ? [[-10, '−0,1'], [-1, '−0,01'], [1, '+0,01'], [10, '+0,1']] : [[-100, '−1 с'], [-10, '−0,1'], [10, '+0,1'], [100, '+1 с']];
-  $('#teSteps').innerHTML = steps.map(([d, l]) => `<button data-d="${d}">${l}</button>`).join('');
-  $$('#teSteps button').forEach((b) => b.addEventListener('click', () => { const v = parseT($('#teIn').value); teShow(Math.max(0, Math.min(359900, (isNaN(v) ? cs : v) + +b.dataset.d))); }));
-  teCheck();
-}
-function teCheck() {
-  const v = parseT($('#teIn').value), S = ST();
-  let w = '';
-  if (isNaN(v)) w = 'Не понял число. Пример: 4,5 или 3:01';
-  else if (teN < LAST) {
-    const [p, n] = neighbours(teN);
-    if (p >= 0 && v <= S[p].t) w = `Должно быть позже, чем «${stepName(p)}» (${fmtT(S[p].t)})`;
-    else if (n < LAST && v >= S[n].t) w = `Должно быть раньше, чем «${stepName(n)}» (${fmtT(S[n].t)})`;
-    else if (v >= S[LAST].t) w = 'Должно быть раньше DT';
-  } else if (v < 1000) w = 'DT меньше 10 с — проверь';
-  $('#teWarn').textContent = w;
-}
-function editTime(n) {
-  teN = n;
-  $('#teTitle').textContent = n === LAST ? 'Время DT' : stepName(n);
-  $('#teSub').textContent = n === LAST ? 'Через сколько после старта сработает DT. Можно писать 3:01.' : `Через сколько секунд после старта серво встанет в положение «${stepName(n)}».`;
-  teShow(ST()[n].t);
-  $('#tEdit').classList.add('show');
-  setTimeout(() => $('#teIn').select(), 50);
-}
-
-// ---- модели (программы в телефоне)
-function renderModels() {
-  const M = load('f1b.models3', {});
-  const names = Object.keys(M);
-  $('#mList').innerHTML = names.length ? names.map((n) => `<div class="li"><span class="badge acc" style="font-size:15px">${n.slice(0, 2)}</span>
-      <span class="li-m"><div class="li-t">${n}</div><div class="li-s">DT ${fmtT(M[n].steps[LAST].t, true)} · ${M[n].steps.filter((s) => s.on).length} шагов</div></span>
-      <button class="chipbtn" data-open="${n}">Открыть</button><button class="chipbtn" data-del="${n}" style="color:var(--bad)">✕</button></div>`).join('')
-    : '<div class="li"><span class="li-s">Пока нет сохранённых моделей</span></div>';
-  $$('#mList [data-open]').forEach((b) => b.addEventListener('click', () => { PROG = clone(M[b.dataset.open]); persist(); renderProg(); renderServo(); $('#mWin').classList.remove('show'); toast('Открыта ' + PROG.name); }));
-  $$('#mList [data-del]').forEach((b) => b.addEventListener('click', () => { if (!sure('mdel' + b.dataset.del, 'Удалить модель ' + b.dataset.del, b)) return; delete M[b.dataset.del]; save('f1b.models3', M); renderModels(); }));
-  $('#mName').value = PROG.name;
-}
-
-// ============================================================================
-//  СЕРВО ВЖИВУЮ
-//  Большая шкала с качалкой серво. Тянешь пальцем по шкале, ползунком
-//  или кнопками - положение шага меняется сразу, серво едет за ним.
-// ============================================================================
-const SV = { sel: 0, cur: ST()[0].u, live: true, undo: ST()[0].u, play: null, drag: false, key: '' };
-const SALL = [0, 1, 2, 3, 4, 5, 6];                     // все положения на экране серво (v17: без 8 и 9)
-const G = { cx: 160, cy: 170, R: 110 };
-const gTh = (u) => (200 - u / UMAX * 220) * Math.PI / 180;              // 0..180 гр -> дуга 220°
-const gP = (u, r) => [G.cx + r * Math.cos(gTh(u)), G.cy - r * Math.sin(gTh(u))];
-const f1 = (v) => v.toFixed(1);
-function arcD(u1, u2, r) {
-  const [x1, y1] = gP(u1, r), [x2, y2] = gP(u2, r);
-  return `M${f1(x1)} ${f1(y1)} A${r} ${r} 0 ${(u2 - u1) / UMAX * 220 > 180 ? 1 : 0} 1 ${f1(x2)} ${f1(y2)}`;
-}
-// куда сейчас должно смотреть серво
-function svTarget() { return SV.play ? SV.play.u : uOf(SV.sel); }
-
-function renderGauge() {
-  const { cx, cy, R } = G, S = ST();
-  let g = `<defs>
-    <linearGradient id="gArc" gradientUnits="userSpaceOnUse" x1="40" y1="0" x2="280" y2="0"><stop offset="0" stop-color="#FFC928" stop-opacity=".45"/><stop offset="1" stop-color="#FFC928"/></linearGradient>
-    <radialGradient id="gBg" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#FFC928" stop-opacity=".13"/><stop offset=".7" stop-color="#FFC928" stop-opacity=".03"/><stop offset="1" stop-color="#FFC928" stop-opacity="0"/></radialGradient>
-    <linearGradient id="gHornF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FBFCFE"/><stop offset="1" stop-color="#AEB7C4"/></linearGradient>
-    <linearGradient id="gBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2C3542"/><stop offset="1" stop-color="#141920"/></linearGradient>
-    <filter id="gGlow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5"/></filter>
-  </defs>`;
-  g += `<circle cx="${cx}" cy="${cy}" r="${R + 40}" fill="url(#gBg)"/>`;
-  g += `<path d="${arcD(0, UMAX, R)}" fill="none" stroke="#1A2029" stroke-width="20" stroke-linecap="round"/>`;
-  g += `<path d="${arcD(0, UMAX, R + 13)}" fill="none" stroke="#262D39" stroke-width="1"/>`;
-  for (let u = 0; u <= UMAX; u += 5) {
-    const big = u % 30 === 0, [a, b] = [gP(u, R - 15), gP(u, R - (big ? 27 : 20))];
-    g += `<line x1="${f1(a[0])}" y1="${f1(a[1])}" x2="${f1(b[0])}" y2="${f1(b[1])}" stroke="${big ? '#5A6475' : '#343D4C'}" stroke-width="${big ? 2 : 1.2}" stroke-linecap="round"/>`;
-    if (big) { const t = gP(u, R - 39); g += `<text x="${f1(t[0])}" y="${f1(t[1] + 4)}" fill="#8C97A6" font-size="11" font-weight="600" text-anchor="middle">${u}°</text>`; }
-  }
-  g += `<path id="gAct2" fill="none" stroke="url(#gArc)" stroke-width="20" stroke-linecap="round" filter="url(#gGlow)" opacity=".6"/>`;
-  g += `<path id="gAct" fill="none" stroke="url(#gArc)" stroke-width="20" stroke-linecap="round"/>`;
-  // метки шагов снаружи шкалы (одинаковые углы - дальше от шкалы)
-  const placed = [];
-  SALL.forEach((i) => {
-    const s = { u: uOf(i), on: onOf(i) };
-    if (!s.on && i !== SV.sel) return;
-    if (i >= PREP && i !== SV.sel) return;          // подготовка и готов - только когда их выбрали
-    const same = placed.filter((v) => Math.abs(v - s.u) < 8).length;
-    placed.push(s.u);
-    const r = R + 25 + same * 24, [x, y] = gP(s.u, r), sel = i === SV.sel;
-    const fill = sel ? '#FFC928' : i === LAST ? '#F87171' : i >= PREP ? '#1E3A5F' : '#262D39', ink = sel || i === LAST ? '#1A1400' : '#F2F4F7';
-    const [ta, tb] = [gP(s.u, R + 11), gP(s.u, r - 11)];
-    g += `<g data-i="${i}" style="cursor:pointer" opacity="${s.on ? 1 : 0.55}">`;
-    if (r - 11 > R + 12) g += `<line x1="${f1(ta[0])}" y1="${f1(ta[1])}" x2="${f1(tb[0])}" y2="${f1(tb[1])}" stroke="${fill}" stroke-width="1.5"/>`;
-    if (sel) g += `<circle cx="${f1(x)}" cy="${f1(y)}" r="14" fill="#FFC928" opacity=".45" filter="url(#gGlow)"/>`;
-    g += `<circle cx="${f1(x)}" cy="${f1(y)}" r="${sel ? 12 : 11}" fill="${fill}" stroke="${sel ? '#FFE58A' : i === LAST ? '#F87171' : '#3E4858'}" stroke-width="1.2"/>`;
-    g += `<text x="${f1(x)}" y="${f1(y + (i === LAST ? 3.3 : 4))}" fill="${ink}" font-size="${i === LAST ? 9 : 11.5}" font-weight="700" text-anchor="middle">${i === LAST ? 'DT' : i + 1}</text>`;
-    g += '</g>';
-  });
-  g += `<circle id="gTgt" r="12" fill="none" stroke="#FFE58A" stroke-width="2" stroke-dasharray="3 3" opacity="0"/>`;
-  // корпус серво: ушки, корпус, винты, выход вала
-  g += `<rect x="${cx - 38}" y="${cy - 12}" width="100" height="24" rx="4" fill="#11151B" stroke="#2A313C"/>`;
-  g += `<circle cx="${cx - 31}" cy="${cy}" r="2.6" fill="#05070A"/><circle cx="${cx + 55}" cy="${cy}" r="2.6" fill="#05070A"/>`;
-  g += `<rect x="${cx - 26}" y="${cy - 23}" width="76" height="46" rx="8" fill="url(#gBody)" stroke="#3A4352"/>`;
-  g += `<text x="${cx + 30}" y="${cy + 15}" fill="#4A5568" font-size="7.5" font-weight="700" letter-spacing="1.4" text-anchor="middle">SERVO</text>`;
-  g += `<circle cx="${cx}" cy="${cy}" r="16" fill="#1E252F" stroke="#3A4352"/>`;
-  // качалка (поворачивается)
-  const L = R - 12;
-  g += `<g id="gHorn"><path d="M0 -10 L${L - 5} -5.5 A5.5 5.5 0 0 1 ${L - 5} 5.5 L0 10 A10 10 0 0 1 0 -10 Z" fill="url(#gHornF)" stroke="#7D8796" stroke-width=".8"/>`
-    + [34, 48, 62, 76].map((x) => `<circle cx="${x}" r="1.9" fill="#4A5463"/>`).join('')
-    + `<circle cx="${L - 5}" r="10" fill="#FFC928" opacity=".5" filter="url(#gGlow)"/><circle cx="${L - 5}" r="3.8" fill="#FFC928" stroke="#FFF3C4" stroke-width="1"/>`
-    + `<circle r="9.5" fill="#E6EAF0" stroke="#7D8796"/><circle r="3.6" fill="#59616E"/><path d="M-2 0 H2 M0 -2 V2" stroke="#E6EAF0" stroke-width="1"/></g>`;
-  g += `<text id="gVal" x="${cx}" y="${cy + 84}" text-anchor="middle" fill="#F2F4F7" font-family="Barlow Semi Condensed, Bahnschrift, sans-serif" font-weight="700" font-size="50"></text>`;
-  g += `<text id="gLbl" x="${cx}" y="${cy + 106}" text-anchor="middle" fill="#8C97A6" font-size="13.5" font-weight="600"></text>`;
-  $('#sGauge').innerHTML = g;
-  SV.key = '';
-  gaugeFrame();
-}
-// каждый кадр: качалка, светящаяся дуга, цифры
-function gaugeFrame() {
-  const tg = svTarget(), s = { u: uOf(SV.sel), on: onOf(SV.sel) };
-  const lbl = SV.play ? `▶ ${fmtTime(SV.play.t / 100)} · ${SV.play.k < 0 ? 'до старта' : stepName(SV.play.k)}`
-    : `${stepName(SV.sel)}${s.on ? '' : ' · выключена'}${s.u !== SV.undo ? ' · было ' + fmtU(SV.undo) : ''}`;
-  const key = `${SV.cur.toFixed(1)}|${tg}|${lbl}`;
-  if (key === SV.key) return;
-  SV.key = key;
-  const deg = (200 - SV.cur / UMAX * 220);
-  $('#gHorn').setAttribute('transform', `translate(${G.cx} ${G.cy}) rotate(${(-deg).toFixed(2)})`);
-  const d = SV.cur > 2 ? arcD(0, SV.cur, G.R) : '';
-  $('#gAct').setAttribute('d', d); $('#gAct2').setAttribute('d', d);
-  const far = Math.abs(tg - SV.cur) > 2, [tx, ty] = gP(tg, G.R);
-  const T = $('#gTgt'); T.setAttribute('cx', tx); T.setAttribute('cy', ty); T.setAttribute('opacity', far ? 1 : 0);
-  $('#gVal').textContent = fmtU(tg);
-  $('#gLbl').textContent = lbl;
-}
-
-// ---- ряд шагов под шкалой и панель выбранного шага
-function renderChips() {
-  $('#sChips').innerHTML = SALL.map((i) => `<button class="chip-st ${i === SV.sel ? 'sel' : ''} ${onOf(i) ? '' : 'off'} ${i >= PREP ? 'gnd' : ''}" data-i="${i}">${badge(i)}<span class="num">${onOf(i) ? fmtU(uOf(i)) : 'выкл'}</span></button>`).join('');
-  const b = $(`#sChips [data-i="${SV.sel}"]`), c = $('#sChips');
-  if (b && c.clientWidth) c.scrollTo({ left: b.offsetLeft - c.clientWidth / 2 + b.offsetWidth / 2, behavior: 'smooth' });
-}
-function renderPanel() {
-  const i = SV.sel, iss = progIssues(), dt = i === LAST;
-  if (i >= PREP) {
-    $('#sStep').innerHTML = `${badge(i)}<span class="li-m"><div class="li-t">${stepName(i)}</div><div class="li-s">${i === PREP ? 'на земле: цепляем рычаги и лески' : 'на земле: перед стартом'} · 1..180°</div></span>`;
-    $('#sUndo').textContent = uOf(i) !== SV.undo ? `Вернуть ${fmtU(SV.undo)}` : 'Вернуть'; $('#sUndo').disabled = uOf(i) === SV.undo;
-    $('#sRange').value = uOf(i);
-    return;
-  }
-  const s = ST()[i], [lo, hi] = uBounds(i);
-  $('#sStep').innerHTML = `${badge(i)}
-    <span class="li-m"><div class="li-t">${stepName(i)}</div>
-      <div class="li-s ${iss[i] ? 'bad' : ''}">${iss[i] || (s.on ? (dt ? 'последний шаг' : 'в ' + fmtT(s.t) + ' ' + unitT(s.t) + ' после старта') + ` · можно ${lo}..${hi}°` : 'выключена — включи справа')}</div></span>
-    <button class="tbtn num" data-act="time" ${dt ? 'style="color:var(--bad)"' : ''}>${fmtT(s.t, dt)}<small>${unitT(s.t, dt)}</small></button>
-    ${canOff(i) ? `<span class="sw ${s.on ? 'on' : ''}" data-act="sw"></span>` : ''}`;
-  const sv = $('#sUndo');
-  sv.textContent = s.u !== SV.undo ? `Вернуть ${fmtU(SV.undo)}` : 'Вернуть';
-  sv.disabled = s.u === SV.undo;
-  $('#sRange').value = s.u;
-}
-// ---- график "серво в полёте": положение по времени (начало растянуто)
-function renderProfile() {
-  const S = ST(), DT = S[LAST].t, Tm = DT * 1.07;
-  const X = (cs) => 30 + 302 * Math.sqrt(Math.min(cs, Tm) / Tm), Y = (u) => 12 + (UMAX - u) / UMAX * 88;
-  let g = `<defs><linearGradient id="pfF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC928" stop-opacity=".28"/><stop offset="1" stop-color="#FFC928" stop-opacity="0"/></linearGradient></defs>`;
-  for (const u of [0, 90, 180]) g += `<line x1="30" y1="${Y(u)}" x2="332" y2="${Y(u)}" stroke="rgba(255,255,255,.06)"/><text x="24" y="${Y(u) + 3.5}" fill="#8C97A6" font-size="10" text-anchor="end">${u}°</text>`;
-  for (const [cs, l] of [[100, '1 с'], [1000, '10 с'], [6000, '1:00'], [12000, '2:00']]) if (cs < DT) g += `<text x="${X(cs)}" y="122" fill="#8C97A6" font-size="10" text-anchor="middle">${l}</text><line x1="${X(cs)}" y1="102" x2="${X(cs)}" y2="106" stroke="#4a5568"/>`;
-  const on = S.map((s, i) => ({ ...s, i })).filter((s) => s.on).sort((a, b) => a.t - b.t);
-  let d = `M30 ${Y(0)}`;                                   // до старта таймер закрыт - 0°
-  on.forEach((s) => { d += ` H${f1(X(s.t))} V${f1(Y(s.u))}`; });
-  d += ' H332';
-  g += `<path d="${d} V100 H30 Z" fill="url(#pfF)"/>`;
-  g += `<path d="${d}" fill="none" stroke="#FFC928" stroke-width="2.4" stroke-linejoin="round"/>`;
-  g += `<path d="M${f1(X(DT))} ${f1(Y(S[LAST].u))} H332" stroke="#F87171" stroke-width="2.6"/>`;
-  on.forEach((s) => {
-    const x = X(s.t), y = Y(s.u), sel = s.i === SV.sel, c = s.i === LAST ? '#F87171' : '#FFC928';
-    g += `<g data-i="${s.i}" style="cursor:pointer"><circle cx="${f1(x)}" cy="${f1(y)}" r="13" fill="transparent"/>`
-      + (sel ? `<circle cx="${f1(x)}" cy="${f1(y)}" r="9" fill="none" stroke="${c}" stroke-width="2"/>` : '')
-      + `<circle cx="${f1(x)}" cy="${f1(y)}" r="${sel ? 5 : 4}" fill="${sel ? c : '#0A0D12'}" stroke="${c}" stroke-width="2"/></g>`;
-  });
-  g += `<line id="pfHead" x1="0" y1="8" x2="0" y2="104" stroke="#F2F4F7" stroke-width="1.5" opacity="0"/>`;
-  $('#sProf').innerHTML = g;
-  SV.pfX = X;
-}
-function renderServo() {
-  renderGauge(); renderChips(); renderPanel(); renderProfile(); renderSync();
-}
-function selectStep(i) {
-  stopPlay();
-  SV.sel = i; SV.undo = uOf(i);
-  renderServo();
-}
-// новое положение выбранного шага (сразу сохраняется, серво едет следом)
-function setU(v) {
-  stopPlay();
-  const i = SV.sel;
-  v = Math.max(1, Math.min(UMAX, Math.round(v)));
-  if (i >= PREP) {                                          // подготовка / готов - на земле, порядок не важен
-    if (v === uOf(i)) return;
-    if (i === PREP) PROG.prep = v; else PROG.ready = v;
-  } else {
-    const s = ST()[i];
-    if (!s.on) toggleStep(i, true);
-    const [lo, hi, p, n] = uBounds(i);                      // больше предыдущего, меньше следующего
-    if (v < lo && p >= 0) { v = lo; svWhy(`Не меньше ${lo}° — «${stepName(p)}» стоит на ${fmtU(ST()[p].u)}`); }
-    else if (v > hi && n >= 0) { v = hi; svWhy(`Не больше ${hi}° — «${stepName(n)}» стоит на ${fmtU(ST()[n].u)}`); }
-    if (v === s.u) return;
-    s.u = v;
-  }
-  persist();
-  renderGauge(); renderChips(); renderPanel(); renderProfile();
-}
-// ---- проиграть программу: серво проходит все шаги, время ускорено
-let svWhyAt = 0;
-function svWhy(t) { if (performance.now() - svWhyAt > 1500) { svWhyAt = performance.now(); toast(t); } }
-function startPlay() {
-  SV.play = { t0: performance.now(), t: 0, k: -1, u: 0 };         // старт - с 0° (закрыт), как настоящий (F28)
-  $('#sPlay').textContent = '■ Стоп';
-  if (!SV.live) toast('Серво стоит — включи «Вживую», чтобы оно двигалось');
-}
-function stopPlay() {
-  if (!SV.play) return;
-  SV.play = null;
-  $('#sPlay').textContent = '▶ Проиграть программу';
-  const h = $('#pfHead'); if (h) h.setAttribute('opacity', 0);
-}
-function playStep(now) {
-  const S = ST(), Tm = S[LAST].t * 1.07, p = (now - SV.play.t0) / 9000;   // весь полёт за 9 с, начало медленнее
-  if (p >= 1) { stopPlay(); return; }
-  const t = Tm * p * p;
-  let k = -1;
-  S.forEach((s, i) => { if (s.on && s.t <= t && (k < 0 || s.t >= S[k].t)) k = i; });
-  Object.assign(SV.play, { t, k, u: k < 0 ? 0 : S[k].u });
-  const x = SV.pfX(t), h = $('#pfHead');
-  h.setAttribute('x1', x); h.setAttribute('x2', x); h.setAttribute('opacity', 1);
-}
-// подпись над шкалой: что сейчас с настоящим серво
-const svLink = () => typeof MODE !== 'undefined' && MODE === 'real' && LIVE.L.timer.state === 'on';
-function servoWarn() {
-  const w = $('#sWarn');
-  if (!w) return;
-  let t, c = '';
-  const real = typeof MODE !== 'undefined' && MODE === 'real', lock = real && svLink() && SV.live && !!LIVE.srv.no;
-  if (!real) t = 'Демо: серво только на экране.';
-  else if (!svLink()) { t = 'Таймер не подключён — серво только на экране.'; c = 'var(--warn)'; }
-  else if (!SV.live) t = '«Вживую» выключено — серво таймера стоит.';
-  else if (lock) { t = 'Таймер не на земле — серво заблокировано (FAI).'; c = 'var(--warn)'; }
-  else if (LIVE.srv.on) { t = 'Серво таймера двигается вживую.'; c = 'var(--ok)'; }
-  else t = 'Связываюсь с серво таймера…';
-  if (w.textContent !== t) { w.textContent = t; w.style.color = c; }
-  w.classList.toggle('st-ok', c === 'var(--ok)'); w.classList.toggle('st-plain', !c);
-  $('#sLive').classList.toggle('lock', lock);
-  $('#sPlay').classList.toggle('acc', !lock);
-  $('#scr-servo').classList.toggle('sv-lock', lock);
-}
-// серво на экране едет к цели со своей скоростью; настоящее серво таймера - команда "srv N" по Bluetooth
-let svLast = performance.now(), svWarnAt = 0;
-(function servoLoop(now) {
-  requestAnimationFrame(servoLoop);
-  const dt = Math.min(0.05, (now - svLast) / 1000); svLast = now;
-  if (!$('#scr-servo').classList.contains('active')) { if (typeof LIVE !== 'undefined') LIVE.servoEnd(); return; }
-  if (SV.play) playStep(now);
-  if (svLink()) { if (SV.live) LIVE.servoTo(svTarget()); else LIVE.servoEnd(); }
-  if (now - svWarnAt > 300) { svWarnAt = now; servoWarn(); }
-  if (SV.live) {
-    const d = svTarget() - SV.cur;
-    SV.cur = Math.abs(d) < 1 ? svTarget() : SV.cur + Math.sign(d) * Math.min(Math.abs(d), 1600 * dt);
-  }
-  gaugeFrame();
-})(performance.now());
+// что в таймере, могло измениться (LIVE.progRead) - обновить открытый экран
+function renderSync() { if (window.ND) ND.sync(); }
+// назад с экранов программы и серво в меню таймера
+function backToTimer() { show('scr-timer'); $('#tSub').textContent = `на земле · DT ${fmtT(INTIMER.steps[LAST].t, true)}`; }
 
 // ============================================================================
 //  ПОЛЁТЫ
@@ -797,95 +360,30 @@ let fLast = performance.now();
 // ============================================================================
 //  ПРИВЯЗКА КНОПОК
 // ============================================================================
+const I_SOUND = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10"/></svg>';
 (function timerBind() {
   const items = [
-    { ico: I.prog, t: 'Программа', s: 'Времена команд и DT, звук, код', go: 'scr-prog' },
+    { ico: I.prog, t: 'Программа', s: 'Время команд и DT', go: 'scr-prog' },
     { ico: I.servo, t: 'Серво вживую', s: 'Команды 1–6 и DT — в градусах', go: 'scr-servo' },
+    { ico: I_SOUND, t: 'Звук и блинкер', s: 'Писк и мигание, код Radio DT', go: 'scr-signals' },
     { ico: I.chart, t: 'Полёты', s: 'Записи, 3D, высота, скорость, температура', go: 'scr-flights' },
     { ico: I.me, t: 'Компас таймера', s: 'Калибровка и сверка с телефоном', go: 'cal' },
   ];
   $('#tMenu').innerHTML = items.map((x) => `<button class="card mi" data-go="${x.go}"><span class="dev-ico">${x.ico}</span><span><div class="mi-t">${x.t}</div><div class="mi-s">${x.s}</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span></button>`).join('');
   $$('#tMenu .mi').forEach((b) => b.addEventListener('click', () => {
     if (b.dataset.go === 'cal') { LIVE.calOpen('timer'); return; }
+    const nd = { 'scr-prog': 'prog', 'scr-servo': 'servo', 'scr-signals': 'signals' }[b.dataset.go];
+    if (nd) { ND[nd].open(); return; }                     // новый дизайн - screens.js
     show(b.dataset.go);
-    if (b.dataset.go === 'scr-prog') renderProg();
-    if (b.dataset.go === 'scr-servo') { SV.undo = uOf(SV.sel); SV.cur = uOf(SV.sel); renderServo(); }
     if (b.dataset.go === 'scr-flights') { renderFlights(); dlCard(); }
   }));
-  $$('.back-t').forEach((b) => { b.innerHTML = I.back; b.addEventListener('click', () => { show('scr-timer'); $('#tSub').textContent = `на земле · DT ${fmtT(INTIMER.steps[LAST].t, true)}`; }); });
+  $$('.back-t').forEach((b) => { b.innerHTML = I.back; b.addEventListener('click', backToTimer); });
   $('#fdBack').innerHTML = I.back;
   $('#f3dFull').innerHTML = I_FULL; $('#fHudX').innerHTML = I_SMALL;
   $('#f3dFull').addEventListener('click', () => { if (!F3) return; setFull($('#f3d'), !$('#f3d').classList.contains('full'), F3); fHudFill(); });
   $('#fHudX').addEventListener('click', () => F3 && setFull($('#f3d'), false, F3));
   $('#fhPlay').addEventListener('click', () => $('#fpPlay').click());
   $('#fdBack').addEventListener('click', () => { if ($('#f3d').classList.contains('full') && F3) setFull($('#f3d'), false, F3); setFPlay(false); if (F3) F3.on = false; show('scr-flights'); renderFlights(); });
-  for (const id of ['#pSync', '#sSync']) $(id).addEventListener('click', (e) => { const b = e.target.closest('[data-act]'); if (b) syncAct(b.dataset.act, b); });
-
-  // правка времени
-  $('#teIn').addEventListener('input', teCheck);
-  $('#teNo').addEventListener('click', () => $('#tEdit').classList.remove('show'));
-  $('#tEdit').addEventListener('click', (e) => { if (e.target.id === 'tEdit') $('#tEdit').classList.remove('show'); });
-  $('#teOk').addEventListener('click', () => {
-    const v = parseT($('#teIn').value);
-    if (isNaN(v)) return;
-    ST()[teN].t = Math.max(0, Math.min(359900, v)); persist(); renderProg(); if ($('#scr-servo').classList.contains('active')) renderServo();
-    $('#tEdit').classList.remove('show');
-  });
-  $('#teIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#teOk').click(); });
-  // модели
-  $('#pModel').addEventListener('click', () => { renderModels(); $('#mWin').classList.add('show'); });
-  $('#mClose').addEventListener('click', () => $('#mWin').classList.remove('show'));
-  $('#mWin').addEventListener('click', (e) => { if (e.target.id === 'mWin') $('#mWin').classList.remove('show'); });
-  $('#mSave').addEventListener('click', () => {
-    const n = $('#mName').value.trim().slice(0, 8); if (!n) { toast('Напиши имя модели'); return; }
-    PROG.name = n; persist();
-    const M = load('f1b.models3', {}); M[n] = clone(PROG); save('f1b.models3', M); renderModels(); toast('Модель ' + n + ' сохранена');
-  });
-
-  // серво
-  $('#sLive').classList.toggle('on', SV.live);
-  $('#sLive').addEventListener('click', () => {
-    SV.live = !SV.live; $('#sLive').classList.toggle('on', SV.live);
-    toast(SV.live ? 'Вживую: серво двигается сразу' : 'Серво стоит — меняем только цифры');
-  });
-  $('#sRange').addEventListener('input', (e) => setU(+e.target.value));
-  $$('#scr-servo .steps button').forEach((b) => b.addEventListener('click', () => setU(uOf(SV.sel) + +b.dataset.d)));
-  $('#sUndo').addEventListener('click', () => setU(SV.undo));
-  $('#sPlay').addEventListener('click', () => (SV.play ? stopPlay() : startPlay()));
-  $('#sChips').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) selectStep(+b.dataset.i); });
-  $('#sProf').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) selectStep(+b.dataset.i); });
-  $('#sStep').addEventListener('click', (e) => {
-    const b = e.target.closest('[data-act]'); if (!b) return;
-    if (b.dataset.act === 'time') editTime(SV.sel);
-    else { toggleStep(SV.sel); renderServo(); }
-  });
-  // тянуть пальцем по шкале
-  const svg = $('#sGauge');
-  const uFrom = (e) => {
-    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
-    const p = pt.matrixTransform(svg.getScreenCTM().inverse());
-    let a = Math.atan2(G.cy - p.y, p.x - G.cx) * 180 / Math.PI;
-    if (a < -90) a += 360;
-    return Math.round((200 - a) / 220 * UMAX);                    // шаг 1 гр
-  };
-  // Значок шага: просто нажал - выбрать этот шаг; повёл палец - двигать ВЫБРАННЫЙ шаг.
-  // (раньше касание значка соседнего шага перехватывало палец, и угол меньше/рядом
-  //  с соседним шагом поставить было нельзя)
-  let tap = null;                                   // { i, x, y } - нажали на значок, ещё не двигали
-  svg.addEventListener('pointerdown', (e) => {
-    const m = e.target.closest('[data-i]');
-    try { svg.setPointerCapture(e.pointerId); } catch (x) { /* пусто */ }
-    if (m) { tap = { i: +m.dataset.i, x: e.clientX, y: e.clientY, t: performance.now() }; return; }
-    tap = null; SV.drag = true; setU(uFrom(e));
-  });
-  svg.addEventListener('pointermove', (e) => {
-    // повёл палец (больше 3 точек) или держит дольше 0,25 с - это не выбор, а движение
-    if (tap && (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 3 || performance.now() - tap.t > 250)) { tap = null; SV.drag = true; }
-    if (SV.drag) setU(uFrom(e));
-  });
-  svg.addEventListener('pointerup', () => { if (tap) selectStep(tap.i); tap = null; SV.drag = false; });
-  svg.addEventListener('pointercancel', () => { tap = null; SV.drag = false; });
-
   // полёты
   $('#fDl').addEventListener('click', () => {
     if (realTimer()) { dlRun(); return; }                            // настоящий таймер - по Bluetooth

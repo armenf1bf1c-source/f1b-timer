@@ -303,59 +303,19 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .sec-t small { text-transform: none; letter-spacing: 0; font-weight: 500; margin-left: 6px; opacity: .8; }
 .sec-t.pad { margin: 22px 4px 10px; }
 .list { display: flex; flex-direction: column; background: var(--surf); border-radius: var(--r); border: 1px solid var(--glass-line); overflow: hidden; }
-.li { display: flex; align-items: center; gap: 12px; padding: 13px 14px; border-bottom: 1px solid var(--glass-line); width: 100%; text-align: left; min-height: 62px; }
-.li:last-child { border-bottom: 0; }
-.li:active { background: var(--surf2); }
-.li.sel { background: rgba(255, 201, 40, .08); box-shadow: inset 3px 0 0 var(--acc); }
-.li.off > :not(.sw) { opacity: .45; }
-.sw-ph { width: 50px; flex: none; }
-.badge { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font: 700 16px var(--font-c); background: var(--surf2); }
-.badge.acc { background: rgba(255, 201, 40, .15); color: var(--acc); }
-.badge.dt { background: rgba(248, 113, 113, .16); color: var(--bad); }
-.badge.mute { color: var(--muted); }
-.li-m { flex: 1; min-width: 0; }
-.li-t { font-weight: 600; font-size: 16px; }
 .li-s { color: var(--muted); font-size: 15px; margin-top: 2px; }
-.li-s.bad { color: var(--warn); }
-.li-v { font: 700 22px var(--font-c); text-align: right; white-space: nowrap; }
-.li-v small { font: 600 15px var(--font); color: var(--muted); margin-left: 3px; }
 .sw { width: 50px; height: 30px; border-radius: 15px; background: var(--line); position: relative; flex: none; transition: background .2s; }
 .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 24px; height: 24px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .sw.on { background: var(--ok); }
 .sw.on::after { transform: translateX(20px); }
-.sync { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 12px 14px; }
-.sync .st { flex: 1; min-width: 0; font-weight: 600; font-size: 15px; display: flex; align-items: center; gap: 8px; }
-.sync .st small { display: block; color: var(--muted); font-weight: 500; font-size: 15px; }
-.sync .chipbtn { flex: none; }
-.tl-card { margin-top: 12px; }
-.tl { width: 100%; display: block; }
 .warn { margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: rgba(251, 146, 60, .1); border: 1px solid rgba(251, 146, 60, .3); color: #fdba74; font-size: 15px; line-height: 1.4; }
-.live { margin-left: auto; height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); display: inline-flex; align-items: center; gap: 8px; font-weight: 700; font-size: 15px; color: var(--muted); }
-.live.on { border-color: var(--ok); color: var(--ok); background: rgba(52, 211, 153, .1); }
-.live.on .dot { background: var(--ok); animation: blink 1.2s infinite; }
 @keyframes blink { 50% { opacity: .3; } }
-.gauge-card { margin-top: 12px; position: relative; padding: 14px 10px 12px; text-align: center; }
-#sGauge { width: 100%; display: block; }
-.g-val { margin-top: 2px; display: flex; justify-content: center; align-items: baseline; gap: 6px; }
-.g-val b { font: 700 52px/1 var(--font-c); }
-.g-val small { color: var(--muted); font-weight: 600; }
 .g-sub { color: var(--muted); font-size: 15px; margin-top: 4px; min-height: 18px; }
 .g-sub b { color: var(--text); }
 .card + .card { margin-top: 12px; }
-.big-range { width: 100%; height: 34px; accent-color: var(--acc); }
-.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 10px 0 12px; }
-.steps button { height: 44px; border-radius: 12px; background: var(--surf2); font: 700 16px var(--font-c); }
-.steps button:active { background: var(--line); }
 .btn.wide { width: 100%; flex: none; }
 
 /* правка времени */
-.te-box { display: flex; align-items: baseline; gap: 8px; background: var(--surf2); border-radius: 16px; padding: 10px 16px; margin: 6px 0 4px; border: 1px solid var(--line); }
-.te-box:focus-within { border-color: var(--acc); }
-.te-box input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font: 700 46px/1.1 var(--font-c); }
-.te-box span { color: var(--muted); font-weight: 600; font-size: 18px; }
-.te-box.small input { font: 600 18px var(--font); }
-.te-box.small { align-items: center; margin-top: 14px; }
-.te-warn { color: var(--warn); font-size: 15px; min-height: 18px; }
 
 /* полёты */
 .dl-card { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px 12px; margin-top: 14px; margin-bottom: 14px; }
@@ -394,22 +354,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .notes:focus { border-color: var(--acc); }
 
 /* серво: шкала, шаги, график */
-.gauge-card { padding: 10px 10px 12px; }
-#sGauge { width: 100%; display: block; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
-.badge svg { display: block; }
-.chips-st { display: flex; gap: 8px; overflow-x: auto; margin: 4px -10px 0; padding: 2px 10px; scrollbar-width: none; }
-.chips-st::-webkit-scrollbar { display: none; }
-.chip-st { flex: none; display: flex; align-items: center; gap: 7px; height: 42px; padding: 0 12px 0 5px; border-radius: 13px; background: var(--surf2); border: 1.5px solid transparent; font: 700 16px var(--font-c); }
-.chip-st .badge { width: 31px; height: 31px; border-radius: 9px; font-size: 15px; }
-.chip-st.sel { border-color: var(--acc); background: rgba(255, 201, 40, .1); }
-.chip-st.off { color: var(--muted); font-weight: 600; }
-.st-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.tbtn { flex: none; height: 42px; padding: 0 12px; border-radius: 12px; background: var(--surf2); font: 700 19px var(--font-c); white-space: nowrap; }
-.tbtn small { font: 600 15px var(--font); color: var(--muted); margin-left: 3px; }
-.row2 { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
-.row2 .btn { flex: none; }
 .btn:disabled { opacity: .4; }
-.prof { width: 100%; display: block; }
 
 /* ------------------------------ App_v2: настоящий режим ------------------ */
 .btn-link { color: var(--muted); font-size: 15px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; padding: 8px 12px; }
@@ -483,9 +428,6 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .t-cmp-row b { font: 700 20px/1 var(--font-c); }
 
 /* ------------------------------ App_v13: калибровка компаса ----------------------- */
-.badge.gnd { background: rgba(96, 165, 250, .16); color: #60A5FA; }
-.chip-st.gnd .num { color: #60A5FA; }
-.li.gnd .li-v { color: #60A5FA; }
 /* App_v14: что видно на карте + пульт на карте */
 .vis { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border-radius: 12px; text-align: left; font-weight: 600; }
 .vis small { display: block; color: var(--muted); font-weight: 500; font-size: 15px; }
@@ -581,10 +523,7 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .btn-ghost { min-height: 48px; }
 .btn-link { min-height: 48px; display: inline-flex; align-items: center; font-size: 15px; }
 .seg button { height: 44px; min-width: 48px; }
-.steps button { height: 48px; }
-.tbtn, .chip-st { height: 48px; }
 .dev-go, .demo-play, .hud-x, .hud-play { width: 48px; height: 48px; }
-.live { height: 48px; }
 .id-add input { height: 48px; font-size: 18px; }
 .id-chip { min-height: 48px; padding-left: 14px; }
 .id-chip .x { width: 40px; height: 40px; font-size: 18px; }
@@ -596,11 +535,10 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .sw::after { background: var(--text); }
 .hold-q { color: var(--bad) !important; }                    /* «Точно? Нажми ещё раз» */
 .t-sub.is-warn { color: var(--warn); }
-.live.on.lock { border-color: var(--warn); color: var(--warn); background: rgba(251, 146, 60, .1); }
-.live.on.lock .dot { background: var(--warn); animation: none; }
 /* App_v20, второй проход ui-reviewer */
 .id-box { margin: 12px 0 0; }
 #toast { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 32px); }
+#toast.up { bottom: calc(100px + var(--safe-b)); }          /* экраны нового дизайна: над главной кнопкой */
 .fab.on { background: rgba(255, 201, 40, .14); color: var(--acc); border-color: var(--acc); }   /* «включено», а не главная кнопка */
 @media (max-width: 400px) { .devchip .mono { display: none; } .top-row { gap: 6px; } .bat-chip { padding: 0 8px; } }
 /* App_v20, третий проход ui-reviewer */
@@ -608,21 +546,15 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 .c-bad { color: var(--bad); }
 .t-sub.is-bad { color: var(--bad); }
 .warn { color: var(--warn); }
-.sync { flex-wrap: wrap; }
-.sync .st { flex: 1 1 100%; }
-.sync .chipbtn { flex: 1; }
 .sw { box-shadow: 0 0 0 9px transparent; }                         /* зона нажатия 48 px */
 .sw::before { content: ""; position: absolute; inset: -9px -4px; }
 .id-chip .x { width: 48px; height: 48px; }
 .dev-go { background: var(--surf2); color: var(--acc); }            /* одно жёлтое на экране */
 .id-add .chipbtn, #idAdd { background: var(--surf2); color: var(--text); }
 .empty { padding: 32px 16px; text-align: center; color: var(--muted); font-size: 17px; }
-#scr-servo.sv-lock .big-range, #scr-servo.sv-lock .steps button { opacity: .55; }   /* только вид: нажатие снимает блокировку, если таймер уже на земле */
 .btn:disabled { opacity: .45; }
 /* второе нажатие для опасного действия */
 .sure, .chipbtn.sure, .btn.sure, .btn-link.sure { background: var(--bad) !important; color: var(--bg) !important; border-color: var(--bad) !important; text-decoration: none; }
-#sWarn.st-ok { background: rgba(52, 211, 153, .1); border-color: rgba(52, 211, 153, .3); }
-#sWarn.st-plain { background: var(--surf); border-color: var(--line); color: var(--muted); }
 /* App_v22: карточка точки трека в 3D (нажатие на линию) - на месте кнопок вида, они прячутся */
 .v3-pick { position: absolute; left: 8px; right: 8px; bottom: var(--v3tb, 44px); z-index: 6; display: none;
   background: var(--surf); border: 1px solid var(--line); border-radius: 14px; padding: 0 4px 8px 12px; box-shadow: 0 6px 18px rgba(0,0,0,.45); }

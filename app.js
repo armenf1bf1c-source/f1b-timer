@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 25;
+const BUILD = 26;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -192,6 +192,7 @@ function sure(key, what, el) {
 }
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  t.classList.toggle('up', !!(window.ND && ND.any()));       // новые экраны: внизу главная кнопка, не закрывать её
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3000);
 }
 

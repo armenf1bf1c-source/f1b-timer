@@ -143,7 +143,7 @@ class Link {
     clearTimeout(this.rt);
     this.rt = setTimeout(async () => {
       if (!this.want || this.state === 'on') return;
-      try { await this.open(); toast(KIND[this.kind].t + ': связь восстановлена'); }
+      try { await this.open(); if (!(this.kind === 'timer' && window.ND && ND.any())) toast(KIND[this.kind].t + ': связь восстановлена'); }
       catch (e) { if (!this.want) return; this.set('lost'); this.retry(); }   // закрыли сами (не тот номер) - не повторять
     }, 2000);
   }
@@ -351,9 +351,10 @@ const LIVE = {
       <div class="dev-go">${I.go}</div>`;
     if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }   // не трогать кнопку без нужды: нажатие в этот миг пропадало
   },
-  async pickCard(k, all) {
+  // stay: подключиться и остаться на том же экране (кнопка «Подключить» в Программе и Серво)
+  async pickCard(k, all, stay) {
     const l = k && this.L[k];
-    if (l && (l.state === 'on' || l.state === 'lost')) { this.openKind(k); return; }
+    if (l && (l.state === 'on' || l.state === 'lost')) { if (!stay) this.openKind(k); return; }
     if (l && l.state === 'connecting') return;
     if (!hasBt()) { toast('Bluetooth в странице нет — открой в Bluefy'); this.diag(); return; }
     let kind = k;
@@ -369,7 +370,7 @@ const LIVE = {
       if (k && kind !== k) toast(`Это ${KIND[kind].t.toLowerCase()} — подключаю как ${KIND[kind].t.toLowerCase()}`);
       this.L[kind].expect = all ? '' : IDS.sel(kind);
       await this.L[kind].attach(dev);
-      this.openKind(kind);
+      if (!stay) this.openKind(kind);
     } catch (e) {
       if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
       if (e && e.name === 'NotFoundError') { this.err = `Список закрыт без выбора. Если платы ${k ? IDS.sel(k) : ''} в списке не было — включи её кнопкой WAKE и проверь номер.`; this.showAll = true; }
@@ -415,7 +416,7 @@ const LIVE = {
       $('#connS').textContent = l.name;
       if ($('#scr-pick').classList.contains('active')) $('#connecting').classList.add('show');
     } else $('#connecting').classList.remove('show');
-    if (l.state === 'lost') toast(KIND[k].t + ': связь потеряна');
+    if (l.state === 'lost' && !(k === 'timer' && window.ND && ND.any())) toast(KIND[k].t + ': связь потеряна');   // на новых экранах это уже написано
     if ($('#scr-pick').classList.contains('active')) this.cards();
     if ($('#scr-timer').classList.contains('active')) this.renderTimer();
     if ($('#scr-phub').classList.contains('active')) this.renderPHub();
@@ -761,7 +762,7 @@ const LIVE = {
     if (r === 'srv on') { v.on = true; v.no = false; }
     else if (r === 'srv end') v.on = false;
     else if (r === 'srv no') {  v.no = true; v.on = false; }
-    if (typeof servoWarn === 'function') servoWarn();
+    renderSync();
   },
   // ---- ПРОГРАММА: текст для таймера и обратно (формат - progToText в Timer_v16/timer.ino)
   //   "t1..t7;u1..u9;sound,rb,blinker" - 7 команд (7 = DT); u8, u9 - старые, таймер их не использует (Timer_v19);
@@ -783,7 +784,7 @@ const LIVE = {
   async progRead() {                                         // прочитать из таймера; INTIMER - что в таймере
     const { r } = await this.L.timer.send('pget');
     const p = this.progParse(r);
-    INTIMER = { ...clone(PROG), ...p }; save('f1b.intimer3', INTIMER);
+    INTIMER = clone({ ...PROG, ...p }); save('f1b.intimer3', INTIMER);   // своя копия: правки на экране не должны менять «что в таймере»
     renderSync();
     return p;
   },

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0A0D12">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="25">
+<meta name="f1b-build" content="26">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -43,7 +43,7 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="lib/fonts.css">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="app.css?v=25">
+<link rel="stylesheet" href="app.css?v=26">
 </head>
 <body>
 <div id="app">
@@ -391,51 +391,10 @@
   </section>
 
   <!-- ===================== 4. ПРОГРАММА ===================== -->
-  <section id="scr-prog" class="screen page">
-    <div class="t-head">
-      <button class="fab sm back-t" aria-label="Назад"></button>
-      <div class="h-t">Программа</div>
-      <button class="chipbtn" id="pModel" style="margin-left:auto"></button>
-    </div>
-    <div class="sync card" id="pSync"></div>
-    <div class="card tl-card">
-      <div class="sec-t">Полёт по времени <small>шкала сжата в начале</small></div>
-      <svg id="pTl" viewBox="0 0 340 92" class="tl"></svg>
-    </div>
-    <div class="sec-t pad">Команды</div>
-    <div class="list" id="pList"></div>
-    <div class="sec-t pad">Настройки таймера</div>
-    <div class="list" id="pSet"></div>
-    
-  </section>
-
-  <!-- ===================== 5. СЕРВО ВЖИВУЮ ===================== -->
-  <section id="scr-servo" class="screen page">
-    <div class="t-head">
-      <button class="fab sm back-t" aria-label="Назад"></button>
-      <div class="h-t">Серво</div>
-      <button class="live" id="sLive"><span class="dot"></span><span>Вживую</span></button>
-    </div>
-    <div class="warn" id="sWarn">Тяни пальцем по шкале — серво двигается сразу и положение сохраняется. Только на земле.</div>
-    <div class="card gauge-card">
-      <svg id="sGauge" viewBox="0 0 320 285"></svg>
-      <div class="chips-st" id="sChips"></div>
-    </div>
-    <div class="card">
-      <div class="st-head" id="sStep"></div>
-      <input type="range" id="sRange" min="1" max="180" step="1" class="big-range">
-      <div class="steps">
-        <button data-d="-10">−10°</button><button data-d="-1">−1°</button>
-        <button data-d="1">+1°</button><button data-d="10">+10°</button>
-      </div>
-      <div class="row2"><button class="btn" id="sUndo">Вернуть</button><button class="btn acc" id="sPlay">▶ Проиграть программу</button></div>
-    </div>
-    <div class="card">
-      <div class="sec-t">Серво в полёте</div>
-      <svg id="sProf" class="prof" viewBox="0 0 340 128"></svg>
-    </div>
-    <div class="sync card" id="sSync" style="margin:14px 0 24px"></div>
-  </section>
+  <!-- экраны 4, 5 и «Звук и блинкер» рисует screens.js (новый дизайн, App_v26) -->
+  <section id="scr-prog" class="screen"></section>
+  <section id="scr-servo" class="screen"></section>
+  <section id="scr-signals" class="screen"></section>
 
   <!-- ===================== 6. ПОЛЁТЫ: СПИСОК ===================== -->
   <section id="scr-flights" class="screen page">
@@ -491,41 +450,18 @@
     <div style="height:24px"></div>
   </section>
 
-  <!-- окно правки времени команды -->
-  <div class="modal" id="tEdit">
-    <div class="modal-card">
-      <div class="handle"></div>
-      <h3 id="teTitle">Команда</h3>
-      <p id="teSub"></p>
-      <div class="te-box"><input id="teIn" inputmode="decimal" autocomplete="off"><span id="teUnit">с</span></div>
-      <div class="steps" id="teSteps"></div>
-      <div class="te-warn" id="teWarn"></div>
-      <div class="btns"><button class="btn" id="teNo">Отмена</button><button class="btn acc" id="teOk">Готово</button></div>
-    </div>
-  </div>
-  <!-- окно моделей (программы в памяти телефона) -->
-  <div class="modal" id="mWin">
-    <div class="modal-card">
-      <div class="handle"></div>
-      <h3>Модели</h3>
-      <p>Программа каждой модели хранится в телефоне.</p>
-      <div class="list" id="mList"></div>
-      <div class="te-box small"><input id="mName" maxlength="8" placeholder="Имя (до 8 букв)"><button class="chipbtn acc" id="mSave">Сохранить</button></div>
-      <div class="btns"><button class="btn" id="mClose">Закрыть</button></div>
-    </div>
-  </div>
-
   <div class="overlay" id="connecting">
     <div class="conn"><canvas class="conn-cv" id="connCv"></canvas><div class="conn-ico" id="connIco"></div><div class="conn-t" id="connT">Подключаюсь…</div><div class="conn-s" id="connS"></div></div>
   </div>
   <div id="toast"></div>
 </div>
 <script src="lib/leaflet.js"></script>
-<script src="app.js?v=25"></script>
-<script src="view3d.js?v=25"></script>
-<script src="timer.js?v=25"></script>
-<script src="live.js?v=25"></script>
-<script src="intro3d.js?v=25"></script>
+<script src="app.js?v=26"></script>
+<script src="view3d.js?v=26"></script>
+<script src="timer.js?v=26"></script>
+<script src="screens.js?v=26"></script>
+<script src="live.js?v=26"></script>
+<script src="intro3d.js?v=26"></script>
 <script>
   // заставка при открытии и термик, пока идёт подключение
   (function () {
