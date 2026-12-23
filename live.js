@@ -16,8 +16,6 @@
 // ============================================================================
 (function () {
 'use strict';
-const dirShortR = (h) => ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'][Math.round(((h % 360) + 360) % 360 / 45) % 8];
-
 const F1B_UUID = {
   svc: 'f1b10000-7a6d-4f1b-9e3a-2c5d8e1f0a01',
   stat: 'f1b10001-7a6d-4f1b-9e3a-2c5d8e1f0a01',
@@ -32,7 +30,8 @@ Object.defineProperty(window, 'MODE', { get: () => MODE, configurable: true }); 
 const ARMENIA = [40.2, 44.85];                          // пока нет GPS телефона - вся Армения
 const ST_NAME = ['Выключен', 'Готов', 'Программа', 'Взведён', 'Полёт', 'DT', 'Села'];   // TState в Timer_v8
 const enc = new TextEncoder(), dec = new TextDecoder();
-const KIND = { timer: { t: 'Таймер', pre: 'F1B-Timer', ico: I.timer }, pult: { t: 'Пульт', pre: 'F1B-Pult', ico: I.pult } };
+const KIND = { timer: { t: 'Таймер', id: '0T000' }, pult: { t: 'Пульт', id: '0P000' } };
+const say = (m) => Object.assign(new Error(m), { show: true });   // ошибка, текст которой можно показать как есть
 
 // ============================================================================
 //  СВЯЗЬ С ОДНОЙ ПЛАТОЙ
@@ -40,10 +39,9 @@ const KIND = { timer: { t: 'Таймер', pre: 'F1B-Timer', ico: I.timer }, pul
 class Link {
   constructor(kind) {
     this.kind = kind; this.dev = null; this.state = 'off'; this.data = null; this.rx = 0; this.n = 0;
-    this.q = Promise.resolve(); this.want = false; this.wait = null; this.hooked = false;
+    this.q = Promise.resolve(); this.sq = Promise.resolve(); this.job = 0; this.want = false; this.wait = null; this.hooked = false;
     this.lastName = localStorage.getItem('f1b.name.' + kind) || '';
   }
-  get name() { const id = (this.state !== 'off' && this.idNow) || IDS.sel(this.kind); return id ? '№ ' + id : (this.dev && this.dev.name) || 'номер не добавлен'; }
   get short() { return this.idNow || IDS.sel(this.kind) || ''; }
   get fresh() { return this.state === 'on' && Date.now() - this.rx < 3000; }
 
@@ -55,9 +53,20 @@ class Link {
     this.want = true;
     await this.open();
   }
-  async open() {
+  // «Отмена» или новая попытка: старая, чем бы ни кончилась, ничего на экране не меняет (cancel)
+  open() {
+    const job = ++this.job;
+    return this.openJob(job).catch((e) => {
+      if (job !== this.job) throw Object.assign(new Error('отмена'), { cancel: true });
+      if (e.show) this.close();                      // не тот номер: плату отпускаю, причину показываю
+      throw e;
+    });
+  }
+  async openJob(job) {
+    this.q = Promise.resolve(); this.reading = false; if (this.kind === 'timer') LIVE.srv.busy = false;   // зависшее при обрыве не держит новое подключение
     this.set('connecting');
     const srv = await this.dev.gatt.connect();
+    if (job !== this.job) { if (!this.want) this.close(); throw Object.assign(new Error('отмена'), { cancel: true }); }
     const svc = await srv.getPrimaryService(F1B_UUID.svc);
     this.cStat = await svc.getCharacteristic(F1B_UUID.stat);
     this.cCmd = await svc.getCharacteristic(F1B_UUID.cmd);
@@ -72,7 +81,10 @@ class Link {
     await this.cStat.startNotifications();
     await this.cRep.startNotifications();
     await this.auth();
-    if (this.state !== 'connecting') throw new Error(LIVE.err || 'связь закрыта');   // пока ждали пароль, плату закрыли (не тот номер)
+    if (job !== this.job || this.state !== 'connecting') {        // пока ждали пароль, плату закрыли: «Отмена» или не тот номер
+      if (!this.want) this.close();
+      throw Object.assign(new Error('связь закрыта'), { cancel: true });
+    }
     this.set('on');
     this.readStat();
   }
@@ -82,7 +94,7 @@ class Link {
     let id = this.expect || this.idNow;
     if (!id) {                                       // открыли через «Показать все платы»: чей это номер
       try { id = JSON.parse(dec.decode(await this.cStat.readValue())).id || ''; } catch (e) { id = ''; }
-      if (id && !IDS.list(this.kind).includes(id)) { this.close(); throw new Error('Добавь номер этой платы в «Мои номера»'); }
+      if (id && !IDS.list(this.kind).includes(id)) throw say(tr('Добавь номер {id} в «Мои номера»', { id }));
     }
     if (!id) return;                                 // номер в плату ещё не записан - пароля нет
     const r = await new Promise((res, rej) => {
@@ -90,7 +102,7 @@ class Link {
       this.onAuth = (x) => { clearTimeout(to); this.onAuth = null; res(x); };
       this.op(() => this.cCmd.writeValue(enc.encode('auth ' + id))).catch((e) => { clearTimeout(to); this.onAuth = null; rej(e); });
     });
-    if (r.startsWith('auth no')) { this.close(); throw new Error('Не тот номер: плата не ' + id); }
+    if (r.startsWith('auth no')) throw say(tr('Не тот номер: плата не {id}', { id }));
   }
   onStat(v) {
     try { this.take(JSON.parse(dec.decode(v))); }
@@ -106,8 +118,8 @@ class Link {
   take(j) {
     if (j.id && this.expect && j.id !== this.expect) {       // подключилась не та плата - отключаюсь
       const want = this.expect; this.expect = '';
-      this.close(); LIVE.err = `Не тот номер: это ${j.id}, а нужна ${want}`; toast('Не тот номер: ' + j.id);
-      if (!$('#scr-pick').classList.contains('active')) $('#' + (this.kind === 'pult' ? 'phBack' : 'tBack')).click();   // назад к выбору
+      this.close(); LIVE.err = ['Не тот номер: это {a}', 'Нужна плата {b}. Номер выбирается в «Мои номера»', { a: j.id, b: want }]; toast(tr('Не тот номер: это {a}', { a: j.id }));
+      if (!isOn('scr-pick')) $('#' + (this.kind === 'pult' ? 'phBack' : 'tBack')).click();   // назад к выбору
       LIVE.cards();
       return;
     }
@@ -117,8 +129,12 @@ class Link {
     this.data = j; this.rx = Date.now(); this.n++; LIVE.onData(this.kind, j);
   }
   op(f) { const p = this.q.then(f, f); this.q = p.catch(() => {}); return p; }   // по одной операции за раз
-  // команда -> ответ (ping -> pong). Возвращает {r, ms}
+  // команда -> ответ (ping -> pong). Возвращает {r, ms}. Команды идут по очереди: ответ у платы один на всех,
+  // две команды сразу забирали ответы друг у друга («нет ответа» сразу после подключения)
   send(cmd) {
+    const p = this.sq.then(() => this.ask(cmd)); this.sq = p.catch(() => {}); return p;
+  }
+  ask(cmd) {
     if (this.state !== 'on') return Promise.reject(new Error('не подключён'));
     return new Promise((res, rej) => {
       const t0 = performance.now();
@@ -143,12 +159,12 @@ class Link {
     clearTimeout(this.rt);
     this.rt = setTimeout(async () => {
       if (!this.want || this.state === 'on') return;
-      try { await this.open(); if (!(this.kind === 'timer' && window.ND && ND.any())) toast(KIND[this.kind].t + ': связь восстановлена'); }
+      try { await this.open(); if (!(this.kind === 'timer' && window.ND && ND.any())) toast(tr(this.kind === 'timer' ? 'Таймер: связь восстановлена' : 'Пульт: связь восстановлена')); }
       catch (e) { if (!this.want) return; this.set('lost'); this.retry(); }   // закрыли сами (не тот номер) - не повторять
     }, 2000);
   }
   close() {
-    this.want = false; clearTimeout(this.rt); this.set('off');
+    this.want = false; ++this.job; clearTimeout(this.rt); this.set('off');
     try { if (this.dev && this.dev.gatt.connected) this.dev.gatt.disconnect(); } catch (e) { /* пусто */ }
   }
   set(s) { this.state = s; LIVE.onState(this.kind); }
@@ -196,7 +212,7 @@ async function btKind(dev, wanted) {
   if (n.startsWith('F1B-Pult') || /^F1B-\dP\d{3}$/.test(n)) return 'pult';
   const srv = await dev.gatt.connect();
   let svc;
-  try { svc = await srv.getPrimaryService(F1B_UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw new Error('это не таймер и не пульт F1B'); }
+  try { svc = await srv.getPrimaryService(F1B_UUID.svc); } catch (e) { try { dev.gatt.disconnect(); } catch (x) { /* пусто */ } throw say(tr('Это не таймер и не пульт F1B')); }
   try {
     const j = JSON.parse(dec.decode(await (await svc.getCharacteristic(F1B_UUID.stat)).readValue()));
     return j.dev === 'T' ? 'timer' : j.dev === 'P' ? 'pult' : wanted || 'pult';
@@ -214,7 +230,7 @@ const GEO = {
     // v16: компас телефона - сразу (где можно) или по первому нажатию на экран
     if (!(typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')) this.compass(true);
     else document.addEventListener('click', () => this.compass(true), { once: true, capture: true });
-    if (!navigator.geolocation) { this.err = 'нет GPS в браузере'; return; }
+    if (!navigator.geolocation) { this.err = tr('В этом браузере нет GPS'); return; }
     this.watch = navigator.geolocation.watchPosition((p) => {
       const first = !this.pos;
       this.pos = [p.coords.latitude, p.coords.longitude]; this.acc = p.coords.accuracy; this.err = '';
@@ -232,7 +248,7 @@ const GEO = {
     try {
       if (ask) {
         const r = await DeviceOrientationEvent.requestPermission();
-        if (r !== 'granted') { if (!quiet) toast('Компас не разрешён'); return; }
+        if (r !== 'granted') { if (!quiet) toast(tr('Компас телефона не разрешён')); return; }
       }
       const h = (e) => {
         if (e.webkitCompassHeading != null) this.hdg = e.webkitCompassHeading;
@@ -240,8 +256,8 @@ const GEO = {
       };
       window.addEventListener('deviceorientationabsolute', h, true);
       window.addEventListener('deviceorientation', h, true);
-      this.cOn = true; if (!quiet) toast('Компас включён');
-    } catch (e) { if (!quiet) toast('Компас недоступен'); }
+      this.cOn = true; if (!quiet) toast(tr('Компас телефона включён'));
+    } catch (e) { if (!quiet) toast(tr('Компас телефона недоступен')); }
   },
   heading() { return this.hdg != null ? this.hdg : this.gpsHdg; },
 };
@@ -261,172 +277,192 @@ const LIVE = {
     return p;
   },
 
-  // ---------------- экран выбора
+  // ---------------- данные платы для экранов: настоящие или демо (придуманные)
+  demo: { on: {}, cal: null, hdg: {}, s1: 0, ok: 0 },
+  view(k) {
+    if (MODE === 'real') { const l = this.L[k]; return { st: l.state, j: l.data || {}, id: l.short, has: !!l.data, ago: l.rx ? (Date.now() - l.rx) / 1000 : null }; }
+    const D = this.demo, c = D.cal && D.cal.k === k ? (Date.now() - D.cal.at) / 60 : 200, t = k === 'timer';
+    return { st: D.on[k] || 'off', id: KIND[k].id, has: true, ago: 0, j: { st: 0, fly: 0, dt: Math.round(INTIMER.steps[LAST].t / 100), pos: 0, bat: t ? 84 : 100, lora: 1, rssi: -40, fix: 3, sat: 9, tid: '0T000', pfx: 1, psat: 7,
+      myhdg: D.hdg[k] ?? (t ? 213 : 312), cal: c < 100 ? Math.round(c) : -1, cok: 1, cq: 3, cmsg: '', pi: D.s1 ? 24 : 2, ro: D.s1 ? 0 : -3, hs1: D.s1, hok: D.ok } };
+  },
+  // команда плате: {r, ms}; в демо отвечаю сам
+  async ask(k, c) {
+    if (MODE === 'real') return this.L[k].send(c);
+    const D = this.demo;
+    if (c === 'cal') D.cal = { k, at: Date.now() };
+    if (c === 'cal stop') D.cal = null;
+    if (c.startsWith('north ')) D.hdg[k] = +c.slice(6);
+    if (c === 'level 1') D.s1 = 1; if (c === 'level 2') { D.s1 = 0; D.ok = 1; } if (c === 'level 0') { D.s1 = 0; D.ok = 0; }
+    return { r: { ping: 'pong', beep: 'beep ok' }[c] || c.split(' ')[0] + ' ok', ms: 40 };
+  },
+
+  // ---------------- первый экран
+  pickN: 0, picking: null,                                  // номер попытки подключения; плата, которую подключают нажатием
+  err: null, showAll: false,                                // что не получилось: [заголовок, пояснение, числа]
   cards() {
-    $('#radar').classList.toggle('scan', !Object.values(this.L).some((l) => l.state === 'on'));
-    const on = Object.values(this.L).filter((l) => l.state === 'on').length;
-    $('#scanLabel').innerHTML = !hasBt() ? '<b style="color:var(--warn)">Этот браузер не умеет Bluetooth</b>'
-      : on ? `Подключено: <b>${on}</b>` : '';
-    $('#pickHint').innerHTML = !hasBt() ? 'На iPhone открой эту страницу в браузере <b>Bluefy</b>.<br>Пока можно посмотреть демо-режим.'
-      : '';
-    $('#rescan').style.display = 'none';
     for (const k of ['timer', 'pult']) this.card(k);
-    this.idsRender();
-    this.pairRender();
-    this.diag();
+    const e = !hasBt() && MODE === 'real' ? ['Этот браузер не умеет Bluetooth', 'Открой приложение в браузере Bluefy. Пока можно посмотреть демо-режим']
+      : this.avail === false && MODE === 'real' ? ['Bluetooth выключен', 'Включи его в настройках iPhone и разреши для Bluefy'] : this.err;
+    $('#pickMsg').hidden = !e;
+    if (e) { UI.text($('#pickT'), tr(e[0], e[2])); UI.text($('#pickS'), e[1] ? tr(e[1], e[2]) : ''); }
+    $('#btAll').hidden = !(this.showAll && hasBt() && MODE === 'real');   // только если плата по номеру не нашлась
+    this.idsRender(); this.pairRender(); this.diag();
+  },
+  card(k) {
+    let { st, j, id } = this.view(k); if (st === 'connecting' && this.picking !== k) st = 'lost';   // восстанавливает связь сама
+    const el = $(k === 'timer' ? '#devTimer' : '#devPult'), q = (c) => el.querySelector(c), on = st === 'on';
+    el.classList.toggle('on', on); el.classList.toggle('lost', st === 'lost');
+    UI.text(q('.num'), id || tr('номер не добавлен'));
+    UI.html(q('.big'), on && j.bat != null ? UI.unit(j.bat, '%') : '');
+    let w, r = '';
+    if (on) {
+      const s = j.st != null ? tr(ST_NAME[j.st] || '—') : '—';
+      w = k === 'timer' ? s : j.lora ? tr('Слышит {id}', { id: j.tid || tr('таймер') }) : tr('Таймер не слышно');
+      r = j.lora ? comma(j.rssi, 0) + ' ' + tr('дБм') : k === 'timer' ? tr('пульт не слышно') : '';
+    } else w = st === 'connecting' ? tr('Подключаюсь') : st === 'lost' ? tr('Связь потеряна, подключаюсь') : id ? tr('Подключить') : tr('Добавить номер');
+    UI.text(q('.w'), w); UI.text(q('.r'), r);
+    const sv = q('.st>svg'); sv.style.display = on || st === 'lost' ? '' : 'none'; UI.icon(sv, on ? 'check' : 'plug');
+    q('.dot').hidden = st !== 'off' || !id;
   },
   // ---- мои номера (в телефоне)
   idsRender() {
-    const ch = [...IDS.list('timer'), ...IDS.list('pult')].map((id) => {
+    const all = [...IDS.list('timer'), ...IDS.list('pult')];
+    UI.html($('#idChips'), all.map((id) => {
       const k = IDS.kind(id), sel = IDS.sel(k) === id;
-      return `<span class="id-chip ${sel ? 'sel' : ''}" data-id="${id}">${k === 'timer' ? 'Т' : 'П'} ${id}<button class="x" data-del="${id}" aria-label="Убрать ${id}">✕</button></span>`;
-    }).join('');
-    const t = ch || '<span class="id-empty">Номеров пока нет.</span>';
-    if ($('#idChips').innerHTML !== t) $('#idChips').innerHTML = t;
+      return `<div class="model"><button type="button" class="who" data-id="${id}" aria-pressed="${sel}"><span>${tr(KIND[k].t)} ${id}</span>${IDS.list(k).length > 1 ? `<small>${sel ? tr('выбран') : tr('выбрать')}</small>` : ''}</button><button type="button" class="del" data-del="${id}">${tr('Удалить')}</button></div>`;
+    }).join('') || `<p>${tr('Номеров пока нет')}</p>`);
   },
   idAdd() {
     const id = idNorm($('#idIn').value);
-    if (!ID_RE.test(id)) { toast('Номер вида 0T000 (таймер) или 0P000 (пульт)'); return; }
-    IDS.add(id); $('#idIn').value = ''; this.cards(); toast(`Добавлен ${IDS.kind(id) === 'timer' ? 'таймер' : 'пульт'} ${id}`);
+    if (!ID_RE.test(id)) { toast(tr('Номер такого вида: 0T000 таймер, 0P000 пульт')); return; }
+    IDS.add(id); $('#idIn').value = ''; this.cards(); toast(tr(IDS.kind(id) === 'timer' ? 'Добавлен таймер {id}' : 'Добавлен пульт {id}', { id }));
   },
   // ---- пары: какие таймеры у пульта и какие пульты у таймера (хранится в самих платах)
   pairs: { timer: null, pult: null },
   pairParse(k, r) {
-    if (!r.startsWith('pair ')) { if (r.startsWith('pair no')) toast(r.replace(/^pair no:?\s*/, '')); return; }
+    if (!r.startsWith('pair ')) return;
     const [a, u] = r.slice(5).split(';');
-    this.pairs[k] = { list: a && a !== '-' ? a.split(',') : [], use: u && u !== '-' ? u : '' };
+    this.pairs[k] = { list: (a || '').split(',').filter((x) => ID_RE.test(x)), use: ID_RE.test(u || '') ? u : '' };
     this.pairRender();
   },
   async pairCmd(k, c) {
-    try { const { r } = await this.L[k].send(c); if (r.startsWith('pair no')) toast(r.replace(/^pair no:?\s*/, '')); else this.pairParse(k, r); }
-    catch (e) { toast('Не получилось: ' + e.message); }
+    try { const { r } = await this.L[k].send(c); if (!r.startsWith('pair no')) { this.pairParse(k, r); return true; } toast(UI.why(r.replace(/^pair no:?\s*/, ''))); }
+    catch (e) { toast(tr('Не получилось: {e}', { e: UI.why(e.message) })); }
+    return false;
   },
   pairRender() {
-    const box = $('#pairBox'), parts = [];
+    const parts = [], lt = this.L.timer, lp = this.L.pult, two = lt.state === 'on' && lp.state === 'on' && lt.idNow && lp.idNow && this.pairs.pult && this.pairs.timer;
+    if (two) {
+      const ok = this.pairs.pult.list.includes(lt.idNow) && this.pairs.timer.list.includes(lp.idNow), v = { p: lp.idNow, t: lt.idNow };
+      parts.push(ok ? `<div class="line"><span class="txt">${tr('{p} и {t}', v)}</span><span class="st is-on">${tr('связаны')}</span></div>` : `<button type="button" class="btn main" id="pairBoth">${tr('Связать {p} и {t}', v)}</button>`);
+    }
     for (const k of ['pult', 'timer']) {
-      const l = this.L[k], p = this.pairs[k];
-      if (l.state !== 'on' || !p) continue;
-      const other = k === 'pult' ? 'timer' : 'pult', me = l.idNow || '?';
-      const chips = p.list.map((id) => `<span class="id-chip ${k === 'pult' && p.use === id ? 'sel' : ''}" ${k === 'pult' ? `data-use="${id}"` : ''}>${id}<button class="x" data-pdel="${k}:${id}" aria-label="Убрать ${id}">✕</button></span>`).join('');
-      const adds = IDS.list(other).filter((id) => !p.list.includes(id)).map((id) => `<button class="id-chip add" data-padd="${k}:${id}">+ ${id}</button>`).join('');
-      parts.push(`<div class="pair-t">${k === 'pult' ? `Пульт <b>${me}</b> — его таймеры` : `Таймер <b>${me}</b> — его пульты`}${k === 'pult' && p.list.length > 1 ? ' (жёлтый — на экране пульта и для DT; нажми, чтобы выбрать)' : ''}:</div>
-        <div class="id-chips">${chips || `<span class="id-empty">пусто — ${k === 'pult' ? 'пульт принимает все таймеры' : 'таймер слушает все пульты'}</span>`}${adds}</div>`);
+      const l = this.L[k], p = this.pairs[k], pu = k === 'pult'; if (l.state !== 'on' || !p) continue;
+      parts.push(`<h2 class="part">${tr(pu ? 'Таймеры пульта {id}' : 'Пульты таймера {id}', { id: l.idNow || '' })}</h2>`);
+      if (!p.list.length) parts.push(`<p>${tr(pu ? 'Список пуст: пульт слушает все таймеры' : 'Список пуст: таймер слушает все пульты')}</p>`);
+      p.list.forEach((id) => parts.push(`<div class="model"><${pu ? `button type="button" class="who" data-use="${id}" aria-pressed="${p.use === id}"` : 'div class="who"'}><span>${id}</span>${pu ? `<small>${p.use === id ? tr('выбран') : tr('выбрать')}</small>` : ''}</${pu ? 'button' : 'div'}><button type="button" class="del" data-pdel="${k}:${id}">${tr('Отвязать')}</button></div>`));
+      IDS.list(pu ? 'timer' : 'pult').filter((id) => !p.list.includes(id)).forEach((id) => parts.push(`<button type="button" class="btn" data-padd="${k}:${id}">${tr('Добавить {id}', { id })}</button>`));
     }
-    const lt = this.L.timer, lp = this.L.pult;
-    if (lt.state === 'on' && lp.state === 'on' && lt.idNow && lp.idNow && this.pairs.pult && this.pairs.timer
-      && !(this.pairs.pult.list.includes(lt.idNow) && this.pairs.timer.list.includes(lp.idNow)))
-      parts.unshift(`<button class="chipbtn acc" id="pairBoth" style="align-self:flex-start">Связать ${lp.idNow} и ${lt.idNow}</button>`);
-    const t = parts.length ? '<div class="id-h">Связь пульта и таймеров <small>чужие пакеты не принимаются, DT — только своему таймеру</small></div>' + parts.join('') : '';
-    box.hidden = !t;
-    if (box.innerHTML !== t) box.innerHTML = t;
+    $('#openPair').hidden = !parts.length;
+    UI.html($('#pairBox'), parts.join('') || `<p>${tr('Подключи таймер и пульт')}</p>`);
   },
-  // строка проверки Bluetooth внизу экрана выбора
+  // строка проверки Bluetooth в окне «Мои номера»
   diag() {
-    const ua = navigator.userAgent, br = /Bluefy/i.test(ua) ? 'Bluefy' : /CriOS/.test(ua) ? 'Chrome iPhone' : /iPhone|iPad/.test(ua) ? 'Safari' : 'браузер';
-    let t = `Bluetooth в странице: <b>${hasBt() ? 'есть' : 'нет'}</b> · ${br}`;
-    if (this.avail === false) t += ' · <b style="color:var(--warn)">Bluetooth выключен или Bluefy не разрешён</b> (Настройки iPhone → Bluefy → Bluetooth)';
-    if (this.err) t += `<br><span style="color:var(--warn)">${this.err}</span>`;
-    $('#btDiag').innerHTML = t;
-    $('#btAll').style.display = hasBt() && this.showAll ? '' : 'none';   // только если плата по номеру не нашлась
-    if (hasBt() && navigator.bluetooth.getAvailability && !this.availAsked) {
+    const ua = navigator.userAgent, br = /Bluefy/i.test(ua) ? 'Bluefy' : /CriOS/.test(ua) ? 'Chrome iPhone' : /iPhone|iPad/.test(ua) ? 'Safari' : tr('другой');
+    UI.text($('#btDiag'), tr(hasBt() ? 'Браузер {b}: Bluetooth есть' : 'Браузер {b}: Bluetooth нет', { b: br }));
+    if (hasBt() && navigator.bluetooth && navigator.bluetooth.getAvailability && !this.availAsked) {
       this.availAsked = true;
-      navigator.bluetooth.getAvailability().then((a) => { this.avail = a; this.diag(); }).catch(() => {});
+      navigator.bluetooth.getAvailability().then((a) => { if (!MOCK) this.avail = a; this.cards(); }).catch(() => {});
+      if (navigator.bluetooth.addEventListener) navigator.bluetooth.addEventListener('availabilitychanged', (e) => { if (!MOCK) this.avail = e.value; });
     }
   },
-  card(k) {
-    const l = this.L[k], el = $(k === 'timer' ? '#devTimer' : '#devPult'), j = l.data || {};
-    const cls = { off: '', connecting: 'wait', on: 'found', lost: 'lost' }[l.state];
-    el.className = 'dev ' + cls;
-    let s;
-    if (l.state === 'on') {
-      const bat = j.bat != null ? `<span class="i"><span class="batt"><i style="width:${j.bat}%"></i></span>${j.bat}%</span>` : '';
-      const lora = `<span class="i"><span class="bars l${j.lora ? lvl(j.rssi) : 0}"><i></i><i></i><i></i><i></i></span>${j.lora ? 'LoRa ' + j.rssi + ' дБм' : 'LoRa нет'}</span>`;
-      const st = k === 'timer' ? (ST_NAME[j.st] || '—') : (j.st != null && j.lora ? 'Таймер: ' + (ST_NAME[j.st] || '—') : 'Таймер не слышно');
-      s = `${bat}${lora}<span class="i" style="color:var(--text)">${st}</span>`;
-    } else if (l.state === 'connecting') s = 'подключаюсь…';
-    else if (l.state === 'lost') s = '<span class="warn-t">связь потеряна — переподключаю…</span>';
-    else s = 'не подключён';
-    const h = `<div class="dev-ico">${KIND[k].ico}</div>
-      <div class="dev-mid"><div class="dev-t">${KIND[k].t}</div><div class="dev-n mono">${l.name}</div><div class="dev-s">${s}</div></div>
-      <div class="dev-go">${I.go}</div>`;
-    if (el.dataset.h !== h) { el.dataset.h = h; el.innerHTML = h; }   // не трогать кнопку без нужды: нажатие в этот миг пропадало
-  },
-  // stay: подключиться и остаться на том же экране (кнопка «Подключить» в Программе и Серво)
+  // stay: подключиться и остаться на том же экране (кнопка «Подключить» в Программе, Серво, Компасе, Полётах)
   async pickCard(k, all, stay) {
+    if (MODE !== 'real') {                                   // демо: придуманная плата
+      if (this.demo.on[k] !== 'on') { this.connShow(k, KIND[k].id); await new Promise((r) => { this.demoT = setTimeout(r, 1300); }); $('#connecting').hidden = true; this.demo.on[k] = 'on'; }
+      if (!stay) this.openKind(k); return;
+    }
     const l = k && this.L[k];
     if (l && (l.state === 'on' || l.state === 'lost')) { if (!stay) this.openKind(k); return; }
-    if (l && l.state === 'connecting') return;
-    if (!hasBt()) { toast('Bluetooth в странице нет — открой в Bluefy'); this.diag(); return; }
-    let kind = k;
+    if (l && l.state === 'connecting') { if (this.picking !== k && !stay) this.openKind(k); return; }   // связь восстанавливается сама - меню открыть можно
+    if (!hasBt()) { toast(tr('Здесь нет Bluetooth. Открой приложение в Bluefy')); return; }
+    let kind = k, mine = false;
     if (k && !all && !IDS.sel(k)) {                          // номера ещё нет - сначала добавить
-      toast(`Сначала добавь номер ${k === 'timer' ? 'таймера (0T…)' : 'пульта (0P…)'}`);
-      $('#idIn').value = k === 'timer' ? '0T' : '0P'; $('#idIn').focus();
+      UI.sheet('ids'); $('#idIn').value = k === 'timer' ? '0T' : '0P'; $('#idIn').focus();
       return;
     }
+    const my = ++this.pickN;
     try {
       const dev = await btRequest(k, all);                // сразу из нажатия - иначе iPhone не покажет список
-      this.err = '';
+      this.err = null; this.showAll = false; UI.sheet('');
       kind = await btKind(dev, k);
-      if (k && kind !== k) toast(`Это ${KIND[kind].t.toLowerCase()} — подключаю как ${KIND[kind].t.toLowerCase()}`);
-      this.L[kind].expect = all ? '' : IDS.sel(kind);
-      await this.L[kind].attach(dev);
-      if (!stay) this.openKind(kind);
+      if (k && kind !== k) toast(tr(kind === 'timer' ? 'Это таймер, подключаю как таймер' : 'Это пульт, подключаю как пульт'));
+      if (my !== this.pickN) return;
+      this.picking = kind; this.L[kind].expect = all ? '' : IDS.sel(kind);
+      mine = true; await this.L[kind].attach(dev);
+      if (!stay && my === this.pickN) this.openKind(kind);     // человек уже занят другой платой - экран не переключаю
     } catch (e) {
-      if (kind && this.L[kind].state === 'connecting') { this.L[kind].state = 'off'; }
-      if (e && e.name === 'NotFoundError') { this.err = `Список закрыт без выбора. Если платы ${k ? IDS.sel(k) : ''} в списке не было — включи её кнопкой WAKE и проверь номер.`; this.showAll = true; }
-      else { this.err = 'Ошибка: ' + ((e && (e.name && e.name !== 'Error' ? e.name + ' — ' : '') + (e.message || e)) || '?'); toast(e && e.name === 'Error' && /номер/.test(e.message) ? e.message : 'Не подключилось'); }
-      if ($('#scr-pick').classList.contains('active')) this.cards();
-    } finally { $('#connecting').classList.remove('show'); }
+      if (mine && !(e && e.cancel) && this.L[kind].state === 'connecting') this.L[kind].close();   // эта плата не ответила: снова «не подключён», даже если уже выбирают другую
+      if (my !== this.pickN) return;                       // отменили или уже идёт другая попытка
+      if (e && e.cancel) { if (isOn('scr-pick')) this.cards(); return; }   // нажали «Отмена» или уже показано «Не тот номер»
+      if (e && e.name === 'NotFoundError') { this.err = k && IDS.sel(k) && !all ? ['Плата {id} не выбрана', 'Если её не было в списке, включи её кнопкой WAKE и проверь номер', { id: IDS.sel(k) }] : ['Плата не выбрана', 'Если её не было в списке, включи её кнопкой WAKE']; this.showAll = true; }
+      else {
+        const m = (e && (e.message || e.name)) || '?', ru = /[а-яё]/i.test(m); if (!ru) console.warn(m);   // браузер пишет по-английски и непонятно
+        this.err = ru || e.show ? ['Не подключилось', '{e}', { e: UI.why(m) }] : ['Не подключилось', 'Подойди ближе, проверь, что плата включена, и нажми ещё раз'];
+        toast(e && e.show ? m : tr('Не подключилось'));
+      }
+      if (isOn('scr-pick')) this.cards();
+    } finally { if (my === this.pickN) { this.picking = null; $('#connecting').hidden = true; } }
   },
-  openKind(k) { if (k === 'pult') { openPHub(); } else this.openTimer(); },
-  // ---- главная пульта (App_v14)
+  connShow(k, id) {
+    UI.text($('#connS'), id || ''); UI.text($('#connT'), tr(k === 'timer' ? 'Подключаюсь к таймеру' : 'Подключаюсь к пульту'));
+    this.connK = k; $('#connecting').hidden = false;
+  },
+  connStop() { ++this.pickN; this.picking = null; clearTimeout(this.demoT); $('#connecting').hidden = true; if (MODE === 'real' && this.connK) this.L[this.connK].close(); this.cards(); },
+  openKind(k) { if (k === 'pult') this.openPHub(); else this.openTimer(); },
+  // ---- окно «Настройки»: язык, вид, Bluetooth, версия
+  setRender() {
+    $$('#sh-set [data-lang]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.lang === UI.pref.lang));
+    $$('#sh-set [data-look]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.look === UI.pref.look));
+    UI.text($('#lookNow'), UI.pref.look === 'auto' ? tr(UI.day() ? 'сейчас день' : 'сейчас ночь') : '');
+    $$('#sh-set [data-dev]').forEach((e) => { const d = ND.devInfo(e.dataset.dev); UI.text(e.querySelector('small'), d[0]); UI.text(e.lastElementChild, d[1]); e.lastElementChild.className = 'st ' + d[2]; });
+    UI.text($('#appVer'), tr('версия {n}', { n: BUILD }));
+  },
+  // ---- меню пульта
+  openPHub() { show('scr-phub'); this.renderPHub(); },
   renderPHub() {
-    const l = this.L.pult, j = l.data || {};
-    $('#phTag').style.display = 'none';
-    $('#phChipN').textContent = l.short || '—';
-    $('#phDot').className = 'dot ' + (l.fresh ? 'ok' : '');
-    $('#phDot').style.background = l.fresh ? '' : 'var(--warn)';
-    if (l.state === 'off') {
-      $('#phState').textContent = 'Не подключён'; $('#phSub').textContent = 'нет связи с пультом'; $('#phGps').textContent = '';
-      $('#phPct').textContent = '—'; $('#phRing').setAttribute('stroke-dasharray', '0 252'); return;
-    }
-    if (l.state === 'lost') { $('#phState').textContent = 'Нет связи'; $('#phSub').textContent = 'переподключаю…'; }
-    if (j.bat != null) {
-      $('#phPct').textContent = j.bat + '%';
-      $('#phRing').setAttribute('stroke-dasharray', `${(j.bat / 100 * 251.3).toFixed(1)} 252`);
-      $('#phRing').setAttribute('stroke', j.bat > 40 ? '#34D399' : j.bat > 20 ? '#FB923C' : '#F87171');
-    }
-    if (l.state !== 'on' || !l.data) return;
-    $('#phState').textContent = 'Подключён';
-    $('#phSub').textContent = j.lora ? `таймер ${j.tid || ''} · LoRa\u00a0${j.rssi}\u00a0дБм` : 'таймер не слышно по радио';
-    $('#phSub').classList.toggle('is-bad', !j.lora);
-    const h = j.myhdg;
-    // у пульта свой GPS: psat - сколько спутников он видит
-    const gps = j.pfx ? `GPS пульта: место есть${j.psat ? ' · ' + j.psat + ' спутн.' : ''}`
-      : `<span class="c-warn">GPS пульта ищет: ${j.psat || 0}\u00a0спутн.</span>`;
-    $('#phGps').innerHTML = (h != null && h >= 0 ? `компас ${Math.round(h)}°\u00a0${dirShortR(h)} · ` : '') + gps;
+    const { st, j, id, has, ago } = this.view('pult'), T = UI.text, el = $('#phState'), on = st === 'on';
+    T($('#phChipN'), id || tr('номер не добавлен'));
+    let big, sub, c = '';
+    if (st === 'off') { big = 'Не подключён'; sub = tr('Вернись назад и подключи пульт'); }
+    else if (!has) { big = 'Подключаюсь'; sub = ''; }
+    else if (!on) { big = 'Нет связи'; c = 'rd'; sub = tr('Последние данные {a} назад', { a: age(ago).join(' ') }); }
+    else if (!j.lora) { big = 'Таймер не слышно'; c = 'wn'; sub = tr('Включи таймер или подними пульт выше'); }
+    else { big = null; sub = tr('Таймер: {s}, сигнал {n} дБм', { s: tr(ST_NAME[j.st] || '—').toLowerCase(), n: comma(j.rssi, 0) }); }
+    T(el, big ? tr(big) : tr('Слышит {id}', { id: j.tid || tr('таймер') })); el.className = 'state w thin ' + c; T($('#phSub'), sub);
+    const h = j.myhdg, m = on ? '' : 'mut';
+    UI.facts($('#phFacts'), [[j.bat ?? '—', j.bat != null ? '%' : '', tr(j.bat < 20 ? 'мало заряда' : 'батарея'), m || batC(j.bat)],
+      h != null && h >= 0 ? [Math.round(h) + '°', dirName(h), tr('компас'), m] : ['—', '', tr('компас'), m],
+      [j.psat ?? '—', j.psat != null ? tr('спутн.') : '', tr(j.pfx ? 'GPS есть' : 'GPS ищет'), m || (j.pfx ? '' : 'wn')]]);
   },
 
   // ---------------- события связи
   onState(k) {
     const l = this.L[k];
-    if (l.state === 'connecting') {
-      $('#connIco').innerHTML = KIND[k].ico;
-      $('#connT').textContent = 'Подключаюсь к ' + KIND[k].t.toLowerCase() + 'у…';
-      $('#connS').textContent = l.name;
-      if ($('#scr-pick').classList.contains('active')) $('#connecting').classList.add('show');
-    } else $('#connecting').classList.remove('show');
-    if (l.state === 'lost' && !(k === 'timer' && window.ND && ND.any())) toast(KIND[k].t + ': связь потеряна');   // на новых экранах это уже написано
-    if ($('#scr-pick').classList.contains('active')) this.cards();
-    if ($('#scr-timer').classList.contains('active')) this.renderTimer();
-    if ($('#scr-phub').classList.contains('active')) this.renderPHub();
+    if (l.state === 'connecting') { if (isOn('scr-pick') && this.picking === k) this.connShow(k, l.short); } else if (this.picking === k) $('#connecting').hidden = true;
+    if (l.state === 'on') l.told = false;
+    if (l.state === 'lost' && !l.told && (l.told = true) && !(k === 'timer' && window.ND && ND.any())) toast(tr(k === 'timer' ? 'Таймер: связь потеряна' : 'Пульт: связь потеряна'));   // на экранах программы и серво это уже написано
+    if (isOn('scr-pick')) this.cards();
+    if (isOn('scr-timer')) this.renderTimer();
+    if (isOn('scr-phub')) this.renderPHub();
+    if (k === 'timer' && isOn('scr-flights')) dlCard();
   },
   onData(k, j) {
     if (!this.L[k].pairAsked && j.id !== undefined) { this.L[k].pairAsked = true; setTimeout(() => this.pairCmd(k, 'pair'), 700); }
-    if (k === 'timer' && !this.L.timer.progAsked) { this.L.timer.progAsked = true; setTimeout(() => this.progRead().catch(() => {}), 300); }
-    if ($('#scr-pick').classList.contains('active')) this.card(k);
-    if (k === 'timer' && $('#scr-timer').classList.contains('active')) this.renderTimer();
-    if (k === 'pult' && $('#scr-phub').classList.contains('active')) this.renderPHub();
+    if (k === 'timer' && !this.L.timer.progAsked) { this.L.timer.progAsked = true; setTimeout(() => this.progRead().catch(() => {}).then(() => dlCard()), 300); }   // программа, потом список полётов
+    if (isOn('scr-pick')) this.card(k);
+    if (k === 'timer' && isOn('scr-timer')) this.renderTimer();
+    if (k === 'pult' && isOn('scr-phub')) this.renderPHub();
     if (this.src().kind === k) this.trackPoint(j);
   },
 
@@ -475,7 +511,6 @@ const LIVE = {
   openMap() {
     GEO.start();
     openPult();
-    $('#demoBar').style.display = 'none';
     if (!this.mapReady) {
       this.mapReady = true;
       for (const m of [mk.start, mk.dt, mk.model, mk.me, mk.pult, lineLbl]) if (map.hasLayer(m)) map.removeLayer(m);
@@ -486,251 +521,156 @@ const LIVE = {
       setFollow(true);
     }
   },
-  // Плашка на карте: почему не видно модель или меня (простыми словами)
-  gpsWhy(lk, j, pj, timerHeard, me, m) {
-    const L = [];
-    const sat = j.sat || 0, fixNow = j.lat && j.lon && j.fix >= 2;
-    if (lk.fresh && lk.kind === 'pult' && !pj.lora) L.push(['bad', 'Пульт не слышит таймер по радио.']);
-    else if (lk.fresh && timerHeard && !fixNow) {
-      const ago = m && this.modelAt ? Math.round((Date.now() - this.modelAt) / 1000) : null;
-      L.push(['warn', `<b>Модель:</b> GPS ищет: ${sat} спутн., места ещё нет.` + (ago != null ? ` Последнее место — ${fmtAgo(ago)} назад.` : '')]);
-    }
-    if (!me) {
-      if (GEO.err === 'denied') L.push(['bad', '<b>Телефон:</b> Bluefy не разрешено место. Настройки iPhone → Конфиденциальность → Службы геолокации → Bluefy → «При использовании», и точное место — вкл. Потом обнови страницу.']);
-      else L.push(['warn', '<b>Телефон:</b> жду GPS телефона… ' + (GEO.err && GEO.err !== 'wait' ? GEO.err : 'Если долго — проверь, что Bluefy разрешено место.')]);
-    }
-    const t = L.map(([c, x]) => `<div class="gw-${c}">${x}</div>`).join('');
-    const el = $('#gpsWhy');
-    if (el.innerHTML !== t) el.innerHTML = t;
-    el.classList.toggle('show', !!t);
+  // Сообщения на карте: почему не видно модель или меня (простыми словами)
+  msgs(lk, j, pj, timerHeard, me, m) {
+    const L = [], fix = j.lat && j.lon && j.fix >= 2, was = lk.rx ? age((Date.now() - lk.rx) / 1000).join(' ') : '';
+    if (lk.state === 'off') L.push(['plug', 'rd', tr('Не подключено'), tr('Подключи пульт на первом экране')]);
+    else if (lk.state !== 'on') L.push(['plug', 'rd', tr('Связь потеряна, подключаюсь'), was && tr('Последние данные {a} назад', { a: was })]);
+    else if (!lk.fresh) L.push(['wait', 'wn', tr('Жду данные'), '']);
+    else if (lk.kind === 'pult' && !pj.lora) L.push(['plug', 'wn', tr('Пульт не слышит таймер'), tr('Включи таймер или подними пульт выше')]);
+    else if (timerHeard && !fix) L.push(['warn', 'wn', tr('GPS модели ищет место'), m && this.modelAt ? tr('Показано последнее место, {a} назад', { a: age((Date.now() - this.modelAt) / 1000).join(' ') }) : tr('Спутников {n}. Места модели ещё нет', { n: j.sat || 0 })]);
+    if (!me) L.push(GEO.err === 'denied' ? ['warn', 'rd', tr('Телефону не разрешено место'), tr('Настройки iPhone, Конфиденциальность, Службы геолокации, Bluefy: «При использовании» и точное место. Потом обнови страницу')]
+      : ['warn', 'wn', tr('Жду GPS телефона'), GEO.err && GEO.err !== 'wait' ? GEO.err : tr('Если долго, проверь, что Bluefy разрешено место')]);
+    mapMsgs(L);
   },
   firstFix() {                                              // первая точка GPS телефона - показать себя
     if (this.mapReady && !this.model) map.setView(GEO.pos, 17);
   },
   render() {
     const lk = this.src(), j = lk.data || {}, me = GEO.pos, m = this.model;
-    const has = (x, on) => { if (on && !map.hasLayer(x)) x.addTo(map); if (!on && map.hasLayer(x)) map.removeLayer(x); };
-    // верх: кто подключён
-    $('#pChipT').textContent = KIND[lk.kind].t; $('#pChipN').textContent = lk.short;
-    $('#linkDot').className = 'dot ' + (lk.fresh ? 'ok' : '');
-    $('#linkDot').style.background = lk.fresh ? '' : 'var(--warn)';
-    const chip = $('#linkChip');
-    const msg = lk.state === 'off' ? 'Не подключено'
-      : lk.state === 'lost' ? 'Связь потеряна — переподключаю…' : !lk.fresh ? 'Жду данные…' : '';
-    chip.textContent = msg; chip.classList.toggle('show', !!msg);
-    const pj = this.L.pult.data || {}, tj = this.L.timer.data || {};
-    const bp = this.L.pult.state !== 'off' ? pj.bat : null;
-    const bt = this.L.timer.state !== 'off' && tj.bat != null ? tj.bat : (pj.tbat != null && pj.tbat >= 0 && pj.lora ? pj.tbat : null);
-    $('#bP').style.width = (bp ?? 0) + '%'; $('#bPt').textContent = bp != null ? bp + '%' : '—';
-    $('#bT').style.width = (bt ?? 0) + '%'; $('#bTt').textContent = bt != null ? bt + '%' : '—';
-
-    // я
-    has(mk.me, !!me);
+    const pj = this.L.pult.data || {}, tj = this.L.timer.data || {}, timerHeard = lk.kind === 'timer' || !!pj.lora;
+    layerOn(mk.me, !!me);
     if (me) {
       mk.me.setLatLng(me);
       const el = mk.me.getElement(), h = GEO.heading();
       if (el) { const c = el.querySelector('.mk-cone'); c.classList.toggle('none', h == null); if (h != null) c.style.transform = `rotate(${h}deg)`; }
     }
-    // модель
-    const timerHeard = lk.kind === 'timer' || pj.lora;
-    has(mk.model, !!m && VIS.model);
+    layerOn(mk.model, !!m && VIS.model); if (m) modelMark(m, j.hdg || 0, j.st === 6);
     // пульт: по своему GPS (пока у GPS пульта нет места - не рисую)
     const pp = this.L.pult.state !== 'off' && pj.pfx && pj.pla ? [pj.pla, pj.plo] : null;
-    has(mk.pult, !!pp && VIS.pult); if (pp) mk.pult.setLatLng(pp);
-    $('#visSubP').textContent = pp ? 'по GPS пульта' : this.L.pult.state === 'off' ? 'пульт не подключён' : `GPS пульта ищет спутники${pj.psat ? ' (' + pj.psat + ')' : ''}`;
-    $('#visSubM').textContent = m ? 'самолёт по GPS таймера' : 'у модели ещё нет места';
-    if (m) {
-      mk.model.setLatLng(m);
-      const el = mk.model.getElement();
-      if (el) { el.querySelector('.mk-plane').style.transform = `rotate(${j.hdg || 0}deg)`; el.querySelector('.mk-wrap').classList.toggle('landed', j.st === 6); }
-    }
-    has(mk.start, !!this.start); if (this.start) mk.start.setLatLng(this.start);
-    has(mk.dt, !!this.dtLL); if (this.dtLL) mk.dt.setLatLng(this.dtLL);
-    // линия я -> модель
-    let d = null, b = null;
-    if (me && m) {
-      d = distM(me, m); b = bearing(me, m);
-      line.setLatLngs([me, m]); has(lineLbl, d >= 25);
-      lineLbl.setLatLng([(me[0] + m[0]) / 2, (me[1] + m[1]) / 2]);
-      const lb = lineLbl.getElement(); if (lb) lb.firstChild.textContent = fmtDist(d).join(' ');
-    } else { line.setLatLngs([]); has(lineLbl, false); }
+    layerOn(mk.pult, !!pp && VIS.pult); if (pp) mk.pult.setLatLng(pp);
+    UI.text($('#visSubP'), pp ? tr('по GPS пульта') : this.L.pult.state === 'off' ? tr('пульт не подключён') : tr('GPS пульта ищет, спутников {n}', { n: pj.psat || 0 }));
+    UI.text($('#visSubM'), m ? tr('по GPS таймера') : tr('места ещё нет'));
+    layerOn(mk.start, !!this.start); if (this.start) mk.start.setLatLng(this.start);
+    layerOn(mk.dt, !!this.dtLL); if (this.dtLL) mk.dt.setLatLng(this.dtLL);
+    const d = me && m ? distM(me, m) : null, b = d != null ? bearing(me, m) : null;
+    lineTo(me, m, d);
 
-    // плашка полёта
-    const st = timerHeard ? (j.st ?? -1) : -1, ph = PHASE[this.phaseOf(j)] || PHASE.ground;
-    const fly = j.fly || 0, dt = j.dt || 0;
-    $('#flDot').style.background = st < 0 ? 'var(--muted)' : ph.c;
-    $('#flState').textContent = st >= 0 ? ST_NAME[st] || '—' : lk.kind === 'pult' && lk.fresh ? 'Таймер не слышно' : 'Нет данных';
-    $('#flTime').textContent = fmtTime(fly);
-    $('#flDt').textContent = st === 4 && dt ? 'до DT ' + fmtTime(dt - fly) : st === 5 ? 'DT сработал' : st === 6 ? 'модель села' : dt ? 'DT ' + fmtTime(dt) : '';
-    $('#flBar').style.width = (dt ? Math.min(100, fly / dt * 100) : 0) + '%';
-    $('#flBar').style.background = st >= 5 ? 'var(--bad)' : 'var(--acc)';
-
-    // нижняя панель
-    $('#stDot').style.background = $('#flDot').style.background;
-    $('#stText').textContent = st >= 0 ? (st === 4 ? ph.st : ST_NAME[st]) : 'Жду таймер';
-    const [dv, du] = d != null ? fmtDist(d) : ['—', ''];
-    $('#dist').textContent = dv; $('#distU').textContent = du;
-    $('#btnGo').classList.toggle('go', d != null);              // нет места модели - кнопка не главная
-    const h = GEO.heading(), near = d != null && d < 15;
-    $('#distS').innerHTML = !m ? 'у модели ещё нет места по GPS' : !me ? (GEO.err === 'denied' ? 'телефону не разрешён GPS' : 'жду GPS телефона…')
-      : near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>'
-      : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>` + (h == null ? ' · компас телефона выключен' : '');
-    $('.dial-cap').textContent = h == null ? 'компас выкл.' : 'куда идти';
-    $('#dist').style.color = near ? 'var(--ok)' : '';
-    $('#dialArrow').style.transform = `rotate(${b == null ? 0 : b - (h || 0)}deg)`;
-    NAV = { d, b, near };
-    $('#dialArrow').style.opacity = b == null ? 0.25 : 1;
-    $('#mAlt').innerHTML = j.balt != null && timerHeard ? `${Math.round(j.balt)}<small>м</small>` : '—';
-    $('#mVs').innerHTML = timerHeard && j.balt != null ? `${comma(this.vs)}<small>м/с</small>` : '—';
-    $('#mVs').style.color = this.vs > 0.2 ? 'var(--ok)' : this.vs < -1.5 ? 'var(--bad)' : '';
-    $('#mStart').innerHTML = this.start && m ? fmtDist(distM(this.start, m)).join('<small>') + '</small>' : '—';
-    const age = lk.kind === 'pult' ? j.age : (Date.now() - lk.rx) / 1000;
-    $('#mAge').innerHTML = age != null && lk.rx ? `${comma(age)}<small>с</small>` : '—';
-    $('#rCoord').textContent = m ? `${m[0].toFixed(6)}, ${m[1].toFixed(6)}` : '—';
-    $('#rGps').textContent = j.fix != null ? `${j.fix >= 3 ? '3D' : j.fix === 2 ? '2D' : 'нет'} · ${j.sat || 0} ${plural(j.sat || 0, 'спутник', 'спутника', 'спутников')}` : '—';
-    $('#rHdg').textContent = j.hdg != null ? `${Math.round(j.hdg)}°` : '—';
-    $('#rLora').textContent = j.lora ? `${j.rssi} дБм` : lk.kind === 'timer' ? 'пульт не слышно' : 'нет связи';
-
-    this.gpsWhy(lk, j, pj, timerHeard, me, m);
+    const st = timerHeard ? (j.st ?? -1) : -1, phase = st < 0 ? 'ground' : this.phaseOf(j), fly = j.fly || 0, dt = j.dt || 0, air = timerHeard && j.balt != null;
+    const since = lk.rx ? (Date.now() - lk.rx) / 1000 : null, old = lk.kind === 'pult' ? (since == null || j.age == null ? null : j.age + (lk.fresh ? 0 : since)) : since;
+    const bt = this.L.timer.state !== 'off' && tj.bat != null ? tj.bat : pj.lora && pj.tbat >= 0 ? pj.tbat : null;
+    mapView({ phase, state: st >= 0 ? tr(st === 4 ? PHASE[phase].t : ST_NAME[st] || '—') : lk.kind === 'pult' && lk.fresh ? tr('Не слышно') : tr('Нет данных'), fly,
+      dt: st === 4 && dt ? tr('до DT {t}', { t: fmtTime(dt - fly) }) : st === 5 ? tr('DT сработал') : dt ? 'DT ' + fmtTime(dt) : '', pct: dt ? fly / dt * 100 : 0, red: st >= 5,
+      d, b, near: d != null && d < 15, h: GEO.heading(), why: !m ? tr('У модели ещё нет места по GPS') : !me ? tr(GEO.err === 'denied' ? 'Телефону не разрешено место' : 'Жду GPS телефона') : '',
+      alt: air ? j.balt : null, vs: air ? this.vs : null, start: this.start && m ? distM(this.start, m) : null, age: old, old: old > 10,
+      coord: m ? `${m[0].toFixed(6)}, ${m[1].toFixed(6)}` : '', gps: j.fix == null ? '—' : j.fix >= 2 ? tr(j.fix >= 3 ? '3D, {n} спутн.' : '2D, {n} спутн.', { n: j.sat || 0 }) : tr('ищет, {n} спутн.', { n: j.sat || 0 }),
+      hdg: j.hdg != null ? `${Math.round(j.hdg)}°, ${dirName(j.hdg)}` : '—', rssi: j.lora ? j.rssi : null, lora: j.lora ? `${comma(j.rssi, 0)} ${tr('дБм')}` : lk.kind === 'timer' ? tr('пульт не слышно') : tr('нет связи'),
+      bp: this.L.pult.state !== 'off' ? pj.bat : null, bt });
+    this.msgs(lk, j, pj, timerHeard, me, m);
     if (V3.on) V3.update();
-
-    // следить: модель в середине (если её нет - я)
-    const tgt = m || me;
-    if (S.follow && tgt) {
-      const size = map.getSize(), pt = map.latLngToContainerPoint(tgt);
-      const top = 170, bot = size.y - $('#sheet').offsetHeight - 30;
-      if (pt.x < 50 || pt.x > size.x - 80 || pt.y < top || pt.y > bot) {
-        const target = map.containerPointToLatLng([size.x / 2, (top + bot) / 2]), c = map.getCenter();
-        map.panTo([c.lat + tgt[0] - target.lat, c.lng + tgt[1] - target.lng], { animate: true, duration: 0.6 });
-      }
-    }
+    const tgt = m || me; if (S.follow && tgt) followTo(tgt);     // следить: модель в середине (если её нет - я)
   },
 
-  // ---------------- экран таймера
-  openTimer() {
-    show('scr-timer');
-    this.renderTimer();
-  },
+  // ---------------- меню таймера
+  openTimer() { show('scr-timer'); this.renderTimer(); },
   renderTimer() {
-    const l = this.L.timer, j = l.data || {};
-    $('#tTag').style.display = 'none';
-    $('#tActs').hidden = false;
-    $('#tChipN').textContent = l.short || '—';
-    $('#tDot').className = 'dot ' + (l.fresh ? 'ok' : '');
-    $('#tDot').style.background = l.fresh ? '' : 'var(--warn)';
-    if (l.state === 'off') {
-      $('#tState').textContent = 'Не подключён';
-      $('#tSub').textContent = 'нет связи с таймером';
-      $('#tGps').textContent = this.L.pult.data && this.L.pult.data.lora ? 'пульт слышит таймер по LoRa' : '';
-      $('#tPct').textContent = '—'; $('#tRing').setAttribute('stroke-dasharray', '0 252');
-      return;
+    const { st, j, id, has, ago } = this.view('timer'), T = UI.text, on = st === 'on', el = $('#tState'), fly = on && j.st === 4;
+    T($('#tChipN'), id || tr('номер не добавлен'));
+    let big, sub, c = '';
+    const dt = fmtTime(j.dt || 0);
+    if (st === 'off') { big = tr('Не подключён'); c = 'w'; sub = this.L.pult.data && this.L.pult.data.lora ? tr('Пульт слышит таймер по радио') : tr('Вернись назад и подключи таймер'); }
+    else if (!has) { big = tr('Подключаюсь'); c = 'w'; sub = ''; }
+    else if (!on) { big = tr('Нет связи'); c = 'rd'; sub = tr('Последние данные {a} назад', { a: age(ago).join(' ') }); }
+    else {
+      big = fly ? fmtTime(j.fly) : tr(ST_NAME[j.st] || '—'); c = fly ? 'num' : '';
+      sub = fly ? tr('В полёте, до DT осталось {t}', { t: fmtTime(j.dt - j.fly) }) : j.st === 5 ? tr('DT сработал. В воздухе {t}', { t: fmtTime(j.fly) }) : j.st === 6 ? tr('В воздухе {t}', { t: fmtTime(j.fly) })
+        : tr(j.pos === 0 ? 'Серво закрыто. DT {t}' : j.pos === 7 ? 'Серво открыто. DT {t}' : 'Серво на команде {n}. DT {t}', { n: j.pos ?? '—', t: dt });
     }
-    if (l.state === 'lost') { $('#tState').textContent = 'Нет связи'; $('#tSub').textContent = 'переподключаю…'; }
-    const bat = j.bat;
-    if (bat != null) {
-      $('#tPct').textContent = bat + '%';
-      $('#tRing').setAttribute('stroke-dasharray', `${(bat / 100 * 251.3).toFixed(1)} 252`);
-      $('#tRing').setAttribute('stroke', bat > 40 ? '#34D399' : bat > 20 ? '#FB923C' : '#F87171');
-    }
-    if (l.state !== 'on' || !l.data) return;
-    $('#tState').textContent = ST_NAME[j.st] || '—';
-    $('#tSub').textContent = j.st === 4 ? `в полёте ${fmtTime(j.fly)} · до DT ${fmtTime(j.dt - j.fly)}`
-      : `${j.st >= 5 ? 'полёт ' + fmtTime(j.fly) + ' · ' : ''}DT ${fmtTime(j.dt || 0)} · положение ${j.pos === 0 ? 'закрыт' : j.pos ?? '—'}`;
-    $('#tGps').innerHTML = (j.fix >= 2 ? `GPS ${j.fix >= 3 ? '3D' : '2D'} · ${j.sat || 0}\u00a0спутн.` : `<span class="c-warn">GPS ищет: ${j.sat || 0}\u00a0спутн.</span>`) + ' · '
-      + (j.lora ? `пульт\u00a0${j.rssi}\u00a0дБм` : '<span class="c-bad">пульт не слышно</span>');
+    T(el, big); el.className = 'state thin ' + c; T($('#tSub'), sub);
+    const m = on ? '' : 'mut';
+    UI.facts($('#tFacts'), [[j.bat ?? '—', j.bat != null ? '%' : '', tr(j.bat < 20 ? 'мало заряда' : 'батарея'), m || batC(j.bat)],
+      [has ? j.sat || 0 : '—', has ? tr('спутн.') : '', has ? (j.fix >= 2 ? (j.fix >= 3 ? 'GPS 3D' : 'GPS 2D') : tr('GPS ищет')) : 'GPS', m || (j.fix >= 2 ? '' : 'wn')],
+      [j.lora ? comma(j.rssi, 0) : '—', j.lora ? tr('дБм') : '', tr(j.lora || !has ? 'пульт' : 'нет пульта'), m]]);
+    T($('#tmDt'), 'DT ' + fmtTime(INTIMER.steps[LAST].t / 100));
+    const n = MODE === 'real' ? DL.list.length : +DEMO_FL[0].isNew; T($('#tmFl'), n ? tr('новых: {n}', { n }) : '');
   },
-  // ---- КАЛИБРОВКА КОМПАСА (App_v13): экран scr-cal, для таймера и для пульта
-  //   1) "cal" - плата сама считает калибровку, пока её крутят (cal = %, cmsg - итог);
-  //   2) "north N" - телефон над платой (над моделью) - плата подгоняет свой север.
-  calK: 'timer', calWas: -1,
+  // ---- КОМПАС И ГОРИЗОНТ: экран scr-cal, для таймера и для пульта. Три шага по очереди:
+  //   0 калибровка: "cal" - плата сама считает, пока её крутят (cal = %, cmsg - итог);
+  //   1 сверить: "north N" - телефон над платой (над моделью) - плата подгоняет свой север;
+  //   2 горизонт (только таймер): "level 1" - модель ровно, "level 2" - нос поднят, "level 0" - сброс.
+  calK: 'timer', calStep: 0, calRun: false, calEnd: '', calWait: 0, sync: null, hz: '', calDo: null,
   calOpen(k) {
-    this.calK = k; this.calWas = -1;
+    Object.assign(this, { calK: k, calRun: false, calEnd: '', calWait: 0, sync: null, hz: '' });
     const t = k === 'timer';
-    $('#cTitle').textContent = t ? 'Компас таймера' : 'Компас пульта';
-    $('#cSpinT').style.display = t ? '' : 'none'; $('#cSpinP').style.display = t ? 'none' : '';
-    $('#cAlignT').style.display = t ? '' : 'none'; $('#cAlignP').style.display = t ? 'none' : '';
-    $('#cBdN').textContent = t ? 'Таймер' : 'Пульт';
-    $('#cTxt1').innerHTML = t
-      ? 'Таймер стоит в модели. Возьми модель в руки и <b>медленно поворачивай во все стороны</b>: нос вверх и вниз, крылом вниз, на спину — пока полоска не заполнится (20–60 с). Подальше от машины и железа. Делается <b>один раз</b>, дальше компас сам уточняется.'
-      : '<b>Медленно поворачивай пульт во все стороны</b>, как телефон «восьмёркой»: экраном вверх и вниз, на бок — пока полоска не заполнится (20–60 с). Подальше от машины и железа. Делается <b>один раз</b>.';
-    $('#cTxt2').innerHTML = t
-      ? 'Поставь модель <b>носом вперёд</b>, ровно. Встань <b>сзади, у стабилизатора</b>. Держи телефон <b>над моделью</b> ровно, <b>верх телефона — к носу</b>, вдоль фюзеляжа.'
-      : 'Держи пульт ровно, экраном вверх. Телефон держи <b>рядом или над пультом</b>, <b>верх телефона — туда же, куда верх пульта</b>.';
-    $('#cMsg1').textContent = ''; $('#cMsg2').textContent = '';
-    this.calBack = document.querySelector('.screen.active').id;
-    show('scr-cal'); this.calShow();
+    $$('.spin [data-k]').forEach((e) => e.classList.toggle('on', e.dataset.k === k));
+    $('#cAlign').innerHTML = UI.DRAW[t ? 'alignTimer' : 'alignPult']; $('[data-step="2"]').hidden = !t;
+    show('scr-cal'); this.calGoto(0);
   },
-  calClose() { show(this.calBack && this.calBack !== 'scr-cal' ? this.calBack : 'scr-pick'); if (this.calBack === 'scr-pult') map.invalidateSize(); },
+  calClose() { sureReset(); this.openKind(this.calK); },
+  calGoto(n) {
+    this.calStep = n; sureReset();
+    $$('[data-step]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.step === n)); $$('[data-step-body]').forEach((b) => b.classList.toggle('on', +b.dataset.stepBody === n));
+    this.calShow();
+  },
   calShow() {
-    const l = this.L[this.calK], j = (l.state === 'on' && l.data) || null;
-    const f = (h) => (h != null ? `${Math.round(h)}° ${dirShortR(h)}` : '—');
-    $('#cPh').textContent = GEO.hdg != null ? f(GEO.hdg) : '—';
-    if (!j) { $('#cBd').textContent = 'не подключён'; $('#cGo').disabled = true; $('#cSync').disabled = true; return; }
-    $('#cGo').disabled = false; $('#cSync').disabled = false;
-    $('#cBd').textContent = f(j.myhdg ?? j.hdg);
-    if (j.cal == null) { $('#cMsg1').textContent = 'нужна прошивка Timer_v16 / Pult_v9'; return; }
-    const run = j.cal >= 0;
-    $('#cBar').style.width = (run ? j.cal : this.calWas >= 0 || j.cok ? 100 : 0) + '%';
-    $('#cPct').textContent = run ? j.cal + '%' : j.cok ? '✓' : '';
-    $('#cGo').textContent = run ? 'Остановить' : 'Начать калибровку';
-    if (run) { $('#cMsg1').textContent = 'Крути медленно во все стороны… ' + (j.cmsg || ''); this.calWas = j.cal; }
-    else if (this.calWas >= 0) {                              // только что закончилась
-      this.calWas = -1;
-      const good = j.cq >= 1.5;
-      $('#cMsg1').textContent = (good ? '✓ ' : '') + (j.cmsg || 'готово') + (good ? ' — теперь шаг 2' : '');
-      toast(good ? 'Калибровка готова ✓' : 'Калибровка: ' + (j.cmsg || 'готово'));
-    } else if (!$('#cMsg1').textContent) $('#cMsg1').textContent = j.cok ? 'Калибровка уже есть. Повтори, если компас врёт по-разному в разные стороны.' : 'Компас ещё не калиброван.';
-    if (j.cn) $('#cMsg2').textContent = 'Плата чувствует железо рядом — отойди от машины, компьютера, металла.';
-    this.hzShow(j);
+    const k = this.calK, t = k === 'timer', { st, j, id, has } = this.view(k), on = st === 'on' && has, T = UI.text, deg = (v) => (v != null && v >= 0 ? Math.round(v) + '°' : '—');
+    T($('#cTitle'), tr(t ? 'Компас таймера' : 'Компас пульта')); T($('#cSub'), id || ''); T($('#cBdN'), tr(t ? 'таймер' : 'пульт'));
+    const put = (el, txt, c) => { T(el, txt); el.className = 'say ' + (c || ''); };
+    const btn = (txt, main, f) => { const b = $('#cBtn'); T(b, txt); b.classList.toggle('main', main); this.calDo = f; };
+    const dis = [tr(t ? 'Таймер не подключён' : 'Пульт не подключён'), 'wn'];
+    $('#hzReset').hidden = !(this.calStep === 2 && on && j.hok);
+    const conn = () => btn(st === 'off' ? tr('Подключить') : tr('Подключаюсь'), st === 'off', () => this.pickCard(k, false, true));
+    if (this.calStep === 0) {
+      const now = Date.now(), run = on && j.cal >= 0;
+      if (run) { this.calRun = true; this.calWait = 0; } else if (on && this.calRun) { this.calRun = false; if (this.calEnd !== 'stop') this.calEnd = j.cq >= 1.5 ? 'ok' : 'bad'; }
+      const go = run || now < this.calWait;                       // «Начать» нажато, плата ещё не ответила цифрами
+      $('.spin').classList.toggle('run', go);
+      const p = run ? j.cal : go ? 0 : on && (this.calEnd === 'ok' || (!this.calEnd && j.cok)) ? 100 : 0;
+      T($('#cPct'), p); $('#cBar').style.width = p + '%';
+      if (!on) put($('#cMsg1'), ...dis);
+      else if (j.cal == null) put($('#cMsg1'), tr('Прошивка платы старая, калибровки в ней нет'), 'wn');
+      else if (go) put($('#cMsg1'), tr(t ? 'Медленно крути модель во все стороны' : 'Медленно крути пульт во все стороны'));
+      else if (this.calEnd === 'ok') put($('#cMsg1'), tr('Готово. Компас откалиброван'), 'gr');
+      else if (this.calEnd === 'bad') put($('#cMsg1'), tr('Не получилось: {e}', { e: UI.why(j.cmsg || '') }), 'rd');
+      else put($('#cMsg1'), tr(j.cok ? 'Калибровка уже есть.\nПовтори её, если компас врёт' : 'Компас ещё не откалиброван.\nОтойди от машины и железа'));
+      if (!on) conn(); else if (go) btn(tr('Остановить'), false, () => this.calGo(true)); else if (this.calEnd === 'ok') btn(tr('Дальше: сверить с телефоном'), true, () => this.calGoto(1));
+      else btn(tr(this.calEnd === 'bad' ? 'Начать заново' : 'Начать'), true, () => this.calGo(false));
+    } else if (this.calStep === 1) {
+      const ph = MODE === 'real' ? GEO.hdg : 208, bd = on ? j.myhdg ?? j.hdg : null, y = this.sync;
+      T($('#cPh'), deg(ph)); T($('#cBd'), deg(bd)); $('#cBd').classList.toggle('gr', !!(y && y.ok));
+      if (!on) put($('#cMsg2'), ...dis);
+      else if (y) put($('#cMsg2'), y.t, y.ok ? 'gr' : 'rd');
+      else if (j.cn) put($('#cMsg2'), tr('Рядом железо. Отойди от машины и металла'), 'wn');
+      else put($('#cMsg2'), tr(t ? 'Встань сзади, у хвоста.\nТелефон над моделью, верхом к носу' : 'Держи телефон рядом с пультом,\nверхом в ту же сторону'));
+      if (!on) conn(); else if (y && y.ok && t) btn(tr('Дальше: горизонт'), true, () => this.calGoto(2)); else btn(tr(y ? 'Сверить ещё раз' : 'Сверить'), !(y && y.ok), () => this.calSync());
+    } else {
+      const ok = on && j.pi != null, sg = (v) => (ok ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)) + '°' : '—');
+      T($('#hzP'), sg(j.pi)); T($('#hzR'), sg(j.ro));
+      if (ok) $('#hzRot').setAttribute('transform', `translate(0 ${(-Math.max(-40, Math.min(40, j.pi)) * 1.8).toFixed(1)}) rotate(${j.ro.toFixed(1)})`);
+      if (!on) put($('#hzTxt'), ...dis); else if (!ok) put($('#hzTxt'), tr('Прошивка таймера старая, горизонта в ней нет'), 'wn');
+      else if (this.hz && !j.hs1) put($('#hzTxt'), this.hz === 'ok' ? tr('Готово. Горизонт запомнен') : this.hz, this.hz === 'ok' ? 'gr' : 'rd');
+      else put($('#hzTxt'), tr(j.hs1 ? 'Подними нос на 20–40° и держи' : 'Поставь модель ровно,\nкак в горизонтальном полёте'));
+      if (!on) conn(); else btn(tr(j.hs1 ? 'Нос поднят, запомнить' : 'Стоит ровно, запомнить'), !(this.hz === 'ok' && !j.hs1), () => this.hzGo(j.hs1 ? 2 : 1));
+    }
   },
-  // ---- ГОРИЗОНТ МОДЕЛИ (Timer_v32): "level 1" - модель ровно, "level 2" - нос поднят, "level 0" - сброс
-  hzShow(j) {
-    const t = this.calK === 'timer';
-    $('#hCard').style.display = t ? '' : 'none';
-    if (!t) return;
-    const on = !!(j && j.pi != null);
-    $('#hzP').textContent = on ? `${j.pi > 0 ? '+' : ''}${Math.round(j.pi)}°` : '—';
-    $('#hzR').textContent = on ? `${j.ro > 0 ? '+' : ''}${Math.round(j.ro)}°` : '—';
-    if (on) $('#hzRot').setAttribute('transform', `rotate(${(-j.ro).toFixed(1)}) translate(0 ${(Math.max(-40, Math.min(40, j.pi)) * 46 / 40).toFixed(1)})`);
-    $('#hzGo').disabled = !on; $('#hzReset').disabled = !on;
-    if (!j) { $('#hzTxt').textContent = 'Таймер не подключён.'; return; }
-    if (!on) { $('#hzTxt').textContent = 'Нужна прошивка Timer_v32.'; return; }
-    const s1 = !!j.hs1;
-    $('#hzGo').textContent = s1 ? 'Нос поднят — запомнить' : 'Модель стоит ровно';
-    $('#hzTxt').innerHTML = s1
-      ? 'Подними <b>нос модели</b> на 20–40° и держи неподвижно.'
-      : (j.hok ? 'Если модель стоит ровно, а здесь не ноль, — настрой заново.' : 'Поставь модель <b>ровно</b>, как в горизонтальном полёте, таймер в модели.');
+  async hzGo(n) {
+    try { const { r } = await this.ask('timer', 'level ' + n); this.hz = /^level ok/.test(r) ? (n === 2 ? 'ok' : '') : UI.why(r.replace(/^level no:?\s*/, '')); }
+    catch (e) { this.hz = tr('Не получилось: {e}', { e: UI.why(e.message) }); }
+    this.calShow();
   },
-  async hzGo(step) {
-    const l = this.L.timer;
-    if (l.state !== 'on') { toast('Сначала подключи таймер'); return; }
-    const want = step ?? (l.data && l.data.hs1 ? 2 : 1);
-    try {
-      const { r } = await l.send('level ' + want);
-      if (/^level ok/.test(r)) $('#hzMsg').textContent = want === 1 ? 'Запомнил «ровно». Теперь подними нос.' : want === 2 ? 'Горизонт настроен.' : 'Горизонт сброшен.';
-      else $('#hzMsg').textContent = r.replace(/^level no:?\s*/, '');
-    } catch (e) { $('#hzMsg').textContent = 'Не получилось: ' + e.message; }
-  },
-  async calGo() {
-    const l = this.L[this.calK];
-    if (l.state !== 'on') { toast('Сначала подключи ' + (this.calK === 'timer' ? 'таймер' : 'пульт')); return; }
-    const run = l.data && l.data.cal >= 0;
-    try {
-      const { r } = await l.send(run ? 'cal stop' : 'cal');
-      if (/^cal no/.test(r)) toast(r.replace(/^cal no:?\s*/, ''));
-      else if (!run) { this.calWas = 0; $('#cMsg1').textContent = 'Плата пискнула — крути медленно во все стороны…'; }
-    } catch (e) { toast('Не получилось: ' + e.message); }
+  async calGo(stop) {
+    this.calEnd = stop ? 'stop' : ''; this.calWait = stop ? 0 : Date.now() + 3000; this.sync = null; this.calShow();
+    try { const { r } = await this.ask(this.calK, stop ? 'cal stop' : 'cal'); if (/^cal no/.test(r)) { this.calWait = 0; toast(UI.why(r.replace(/^cal no:?\s*/, ''))); } }
+    catch (e) { this.calWait = 0; toast(tr('Не получилось: {e}', { e: UI.why(e.message) })); }
   },
   async calSync() {
-    const k = this.calK, name = k === 'timer' ? 'Таймер' : 'Пульт';
-    if (this.L[k].state !== 'on') { toast('Сначала подключи ' + name.toLowerCase()); return; }
-    if (!GEO.cOn) { await GEO.compass(); await new Promise((r) => setTimeout(r, 900)); }
-    if (GEO.hdg == null) { toast('Компас телефона не отвечает'); return; }
-    const want = Math.round(GEO.hdg);
-    try {
-      const { r } = await this.L[k].send('north ' + want);
-      $('#cMsg2').textContent = /^north ok/.test(r) ? `✓ ${name} сверен с телефоном: ${want}°` : `${name}: ${r.replace(/^north no:?\s*/, '')}`;
-    } catch (e) { $('#cMsg2').textContent = name + ': ' + e.message; }
+    if (MODE === 'real' && !GEO.cOn && !MOCK) { await GEO.compass(); await new Promise((r) => setTimeout(r, 900)); }
+    const h = MODE === 'real' ? GEO.hdg : 208;
+    if (h == null) { toast(tr('Компас телефона не отвечает')); return; }
+    const want = Math.round(h) % 360;
+    try { const { r } = await this.ask(this.calK, 'north ' + want), ok = /^north ok/.test(r); this.sync = { ok, t: ok ? tr('Готово. Сходится с телефоном') : UI.why(r.replace(/^north no:?\s*/, '')) }; }
+    catch (e) { this.sync = { ok: false, t: tr('Не получилось: {e}', { e: UI.why(e.message) }) }; }
+    this.calShow();
   },
   // место телефона -> пульту ("me lat,lon"): у пульта-стенда своего GPS нет,
   // а стрелка на модель нужна. Только по Bluetooth к своему пульту.
@@ -772,9 +712,9 @@ const LIVE = {
     return S.map((s) => Math.round(s.t)).join(',') + ';' + S.map((s, i) => (s.on || i === LAST ? Math.round(s.u) : 0)).concat([P.prep, P.ready]).join(',') + ';' + [P.sound, P.rb, P.blinker].map((x) => (x ? 1 : 0)).join(',');
   },
   progParse(r) {
-    if (!r.startsWith('p ')) throw new Error('ответ «' + r + '» — нужна прошивка Timer_v16');
+    if (!r.startsWith('p ')) throw new Error(tr('таймер ответил «{r}», нужна новая прошивка', { r }));
     const g = r.slice(2).split(';'), t = g[0].split(',').map(Number), u = g[1].split(',').map(Number), f = (g[2] || '1,0,0').split(',').map(Number);
-    if (t.length !== 7 || u.length !== 9) throw new Error('в таймере старая прошивка — нужна Timer_v16 (градусы, 7 команд + 8, 9)');
+    if (t.length !== 7 || u.length !== 9) throw new Error(tr('в таймере старая прошивка, нужна новая'));
     const old = typeof PROG !== 'undefined' ? PROG.steps : [];
     return {
       steps: t.map((x, i) => ({ t: x, u: u[i] || (old[i] ? old[i].u : 90), on: i === LAST || u[i] > 0 })),
@@ -788,22 +728,20 @@ const LIVE = {
     renderSync();
     return p;
   },
-  async cmd(c, ok) {
-    const l = this.L.timer;
-    if (l.state !== 'on') { toast('Таймер не подключён'); return; }
-    $('#tReply').textContent = c + ' …';
-    try { const { r, ms } = await l.send(c); $('#tReply').textContent = ok(r, ms); }
-    catch (e) { $('#tReply').textContent = c + ': ' + e.message; }
+  async cmd(c, ok) {                                         // «Пискнуть» и «Проверить связь»: ответ - строкой над кнопками
+    const el = $('#tReply'); UI.text(el, tr('Жду ответ'));
+    try { const { r, ms } = await this.ask('timer', c); UI.text(el, ok(r, ms)); }
+    catch (e) { UI.text(el, tr('Не получилось: {e}', { e: UI.why(e.message) })); }
+    clearTimeout(this.repT); this.repT = setTimeout(() => UI.text(el, ''), 5000);
   },
 };
+const batC = (b) => (b < 20 ? 'rd' : b <= 40 ? 'wn' : '');
 
 // ============================================================================
 //  ПРИДУМАННЫЕ ПЛАТЫ ДЛЯ ПРОВЕРКИ НА КОМПЬЮТЕРЕ (?mock=1)
 //  Строки JSON как у настоящих плат; уведомление режется до 182 байт, как на iPhone.
 // ============================================================================
 window.LIVE = LIVE; window.GEO = GEO;                                    // наружу - для app.js и view3d.js
-
-function fmtAgo(s) { return s < 60 ? s + ' с' : s < 3600 ? Math.round(s / 60) + ' мин' : Math.round(s / 3600) + ' ч'; }
 
 function mockDevice(kind, want) {
   const ev = {}, on = (n, f) => { (ev[n] = ev[n] || []).push(f); };
@@ -915,43 +853,43 @@ function mockDevice(kind, want) {
 //  ЗАПУСК
 // ============================================================================
 (function liveStart() {
-  if (MODE !== 'real') { $('#btAll').style.display = 'none'; $('#btDiag').style.display = 'none'; $('#idBox').style.display = 'none'; }
-  $('#modeTag').style.display = MODE === 'demo' ? '' : 'none';
-  $('#modeBtn').textContent = MODE === 'demo' ? 'Перейти в настоящий режим' : 'Демо-режим (придуманный полёт)';
-  $('#modeBtn').addEventListener('click', () => { localStorage.setItem('f1b.mode', MODE === 'demo' ? 'real' : 'demo'); location.reload(); });
-  if (MODE === 'real') {
-    // таймер: карты НЕТ (карта - только у пульта, App_v13); пометка "демо" у разделов, которых ещё нет в прошивке
-    $$('#tMenu .mi').forEach((b) => { if (b.dataset.go === 'scr-flights') b.querySelector('.mi-s').innerHTML += ' · <span class="demo-tag">ДЕМО</span>'; });
-    $('#tBeep').addEventListener('click', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? 'Таймер пискнул ✓' : 'Ответ: ' + r)));
-    // (App_v14: калибровка пульта - в меню пульта)
-    $('#cBack').innerHTML = I.back;
-    $('#cBack').addEventListener('click', () => LIVE.calClose());
-    $('#cGo').addEventListener('click', () => LIVE.calGo());
-    $('#cSync').addEventListener('click', () => LIVE.calSync());
-    $('#hzGo').addEventListener('click', () => LIVE.hzGo());
-    $('#hzReset').addEventListener('click', (e) => { if (sure('hzreset', 'Сбросить горизонт', e.currentTarget)) LIVE.hzGo(0); });
-    setInterval(() => { if ($('#scr-cal').classList.contains('active')) LIVE.calShow(); }, 300);
+  const real = MODE === 'real', on = (id, f) => $(id).addEventListener('click', f);
+  $('#modeTag').hidden = real; $('#openIds').hidden = !real; $('#demoBar').hidden = real;
+  $('#modeBtn').dataset.i = real ? 'Демо-режим' : 'Выйти из демо'; UI.apply($('#modeBtn').parentElement);
+  on('#modeBtn', () => { localStorage.setItem('f1b.mode', real ? 'demo' : 'real'); location.reload(); });
+  on('#connX', () => LIVE.connStop());
+  on('#tBeep', () => LIVE.cmd('beep', (r) => (r === 'beep ok' ? tr('Таймер пискнул') : tr('Ответ таймера: {r}', { r }))));
+  on('#tPing', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? tr('Связь есть, ответ за {ms} мс', { ms }) : tr('Ответ таймера: {r}', { r }))));
+  // компас и горизонт
+  on('#cBack', () => LIVE.calClose());
+  $$('[data-step]').forEach((b) => b.addEventListener('click', () => LIVE.calGoto(+b.dataset.step)));
+  on('#cBtn', () => LIVE.calDo && LIVE.calDo());
+  on('#hzReset', (e) => { if (sure('hzreset', e.currentTarget)) LIVE.hzGo(0); });
+  setInterval(() => { if (isOn('scr-cal')) LIVE.calShow(); }, 300);
+  // настройки
+  UI.onOpen.set = () => LIVE.setRender();
+  $$('#sh-set [data-lang]').forEach((b) => b.addEventListener('click', () => UI.set('lang', b.dataset.lang)));
+  $$('#sh-set [data-look]').forEach((b) => b.addEventListener('click', () => UI.set('look', b.dataset.look)));
+  const all = () => { if (isOn('scr-pick')) LIVE.cards(); if (isOn('scr-timer')) LIVE.renderTimer(); if (isOn('scr-phub')) LIVE.renderPHub(); if (!$('#sh-set').hidden) LIVE.setRender(); };
+  setInterval(all, 1000);
+  UI.on(() => { all(); LIVE.sync = null; if (isOn('scr-cal')) LIVE.calShow(); });
+  if (real) {
     setInterval(() => LIVE.sendMe(), 3000);
-    $('#tPing').addEventListener('click', () => LIVE.cmd('ping', (r, ms) => (r === 'pong' ? `Связь есть ✓ ответ за ${ms} мс` : 'Ответ: ' + r)));
-    $('#dialArrow').parentElement.addEventListener('click', () => GEO.compass());
-    $('#distS').addEventListener('click', () => GEO.compass());
-    setInterval(() => { if (MODE === 'real' && $('#scr-pick').classList.contains('active')) LIVE.cards(); }, 1000);
-    $('#btAll').addEventListener('click', () => LIVE.pickCard(null, true));
-    $('#idAdd').addEventListener('click', () => LIVE.idAdd());
+    on('#btAll', () => LIVE.pickCard(null, true)); on('#btAll2', () => LIVE.pickCard(null, true));
+    on('#idAdd', () => LIVE.idAdd());
     $('#idIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') LIVE.idAdd(); });
-    $('#idChips').addEventListener('click', (e) => {
+    on('#idChips', (e) => {
       const d = e.target.closest('[data-del]'), c = e.target.closest('[data-id]');
-      if (d) { if (sure('iddel' + d.dataset.del, 'Убрать номер ' + d.dataset.del)) { IDS.del(d.dataset.del); LIVE.cards(); } return; }
-      if (c) { IDS.select(c.dataset.id); LIVE.cards(); toast('Выбран ' + c.dataset.id); }
+      if (d) { if (sure('iddel' + d.dataset.del, d)) { IDS.del(d.dataset.del); LIVE.cards(); } } else if (c) { IDS.select(c.dataset.id); LIVE.cards(); }
     });
-    $('#pairBox').addEventListener('click', (e) => {
-      const a = e.target.closest('[data-padd]'), d = e.target.closest('[data-pdel]'), u = e.target.closest('[data-use]'), b = e.target.closest('#pairBoth');
+    on('#pairBox', async (e) => {
+      const a = e.target.closest('[data-padd]'), d = e.target.closest('[data-pdel]'), u = e.target.closest('[data-use]');
       if (a) { const [k, id] = a.dataset.padd.split(':'); LIVE.pairCmd(k, 'pair add ' + id); }
-      else if (d) { const [k, id] = d.dataset.pdel.split(':'); if (sure('pdel' + d.dataset.pdel, 'Отвязать ' + id)) LIVE.pairCmd(k, 'pair del ' + id); }
+      else if (d) { const [k, id] = d.dataset.pdel.split(':'); if (sure('pdel' + d.dataset.pdel, d)) LIVE.pairCmd(k, 'pair del ' + id); }
       else if (u) LIVE.pairCmd('pult', 'pair use ' + u.dataset.use);
-      else if (b) (async () => { await LIVE.pairCmd('pult', 'pair add ' + LIVE.L.timer.idNow); await LIVE.pairCmd('timer', 'pair add ' + LIVE.L.pult.idNow); toast('Связаны ✓'); })();
+      else if (e.target.closest('#pairBoth')) { if (await LIVE.pairCmd('pult', 'pair add ' + LIVE.L.timer.idNow) && await LIVE.pairCmd('timer', 'pair add ' + LIVE.L.pult.idNow)) toast(tr('Таймер и пульт связаны')); }
     });
   }
-  scan();
+  LIVE.cards();
 })();
 })();

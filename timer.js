@@ -17,7 +17,7 @@ const STEP_DEF = [[20, 44, 1], [450, 74, 1], [3400, 104, 1], [3500, 134, 1], [36
 const PROG_DEF = { name: 'F1B-1', steps: STEP_DEF.map(([t, u, on]) => ({ t, u, on: !!on })), prep: 44, ready: 14, sound: true, rb: false, blinker: false, code: '0000' };
 const clone = (o) => JSON.parse(JSON.stringify(o));
 const load = (k, d) => { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? d; } catch (e) { return d; } };
-const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Память телефона заполнена'); } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast(tr('Память телефона заполнена')); } };
 let PROG = load('f1b.prog3', clone(PROG_DEF));          // что на экране
 PROG.steps[0].on = true;                                // v17: команда 1 (винт) всегда включена
 let INTIMER = load('f1b.intimer3', clone(PROG_DEF));    // что сейчас в таймере (демо)
@@ -31,7 +31,7 @@ function fmtT(cs, dt) {
 // что в таймере, могло измениться (LIVE.progRead) - обновить открытый экран
 function renderSync() { if (window.ND) ND.sync(); }
 // назад с экранов программы и серво в меню таймера
-function backToTimer() { show('scr-timer'); $('#tSub').textContent = `на земле · DT ${fmtT(INTIMER.steps[LAST].t, true)}`; }
+function backToTimer() { LIVE.openTimer(); }
 
 // ============================================================================
 //  ПОЛЁТЫ
@@ -64,40 +64,38 @@ function stats(F) {
   return { dur: F.land ?? last.t, top, dtAlt: dtP ? dtP.alt : null, drift, drDir, maxSpd: Math.max(...P.map((p) => p.spd || 0)), sink, lift,
     t0: temps[0], tMin: temps.length ? Math.min(...temps) : null, bat0: P[0].bat, bat1: last.bat, sats: P[0].sats };
 }
+// цвета рисунков на canvas - из screens.css и app.css (день и ночь)
+const css = (el) => { const c = getComputedStyle(el); return (n) => c.getPropertyValue('--' + n).trim(); };
+const PH_COL = { climb: 'climb', glide: 'green', dt: 'red', landed: 'red', ground: 'rail' };
+function canvas(cv) {                                 // подогнать под экран: [g, ширина, высота]
+  const w = cv.clientWidth, h = cv.clientHeight, k = Math.min(3, window.devicePixelRatio || 1);
+  if (cv.width !== Math.round(w * k) || cv.height !== Math.round(h * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); }
+  const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h];
+}
 function spark(cv, F) {
-  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  cv.width = r.width * dpr; cv.height = r.height * dpr;
-  const g = cv.getContext('2d'); g.scale(dpr, dpr);
-  const P = F.pts, T = P[P.length - 1].t, A = Math.max(...P.map((p) => p.alt)) || 1;
-  const cols = { climb: '#FFC928', glide: '#34D399', dt: '#F87171', landed: '#F87171', ground: '#4a5568' };
-  g.lineWidth = 2; g.lineJoin = 'round';
-  for (let j = 1; j < P.length; j++) {
-    g.strokeStyle = cols[P[j].phase] || '#34D399';
-    g.beginPath(); g.moveTo(P[j - 1].t / T * r.width, r.height - 2 - P[j - 1].alt / A * (r.height - 4)); g.lineTo(P[j].t / T * r.width, r.height - 2 - P[j].alt / A * (r.height - 4)); g.stroke();
-  }
+  const [g, w, h] = canvas(cv), C = css(cv), P = F.pts, T0 = P[0].t, T = P[P.length - 1].t - T0 || 1, A = Math.max(...P.map((p) => p.alt)) || 1;
+  const X = (p) => (p.t - T0) / T * w, Y = (p) => h - 2 - Math.max(0, p.alt) / A * (h - 4);
+  g.lineWidth = 1.8; g.lineJoin = g.lineCap = 'round';
+  for (let j = 1; j < P.length; j++) { g.strokeStyle = C(PH_COL[P[j].phase]); g.beginPath(); g.moveTo(X(P[j - 1]), Y(P[j - 1])); g.lineTo(X(P[j]), Y(P[j])); g.stroke(); }
 }
 function fmtDate(iso) {
-  const d = new Date(iso), M = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
-  return `${d.getDate()} ${M[d.getMonth()]} · ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const d = new Date(iso), M = tr('янв фев мар апр мая июн июл авг сен окт ноя дек').split(' ');
+  return `${d.getDate()} ${M[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 function allFlights() { return realTimer() ? FL : [...FL, ...DEMO_FL]; }   // демо-полёты - только в демо
 function renderFlights() {
   const L = allFlights();
-  if (!L.length) { $('#fList').innerHTML = '<div class="empty">Полётов пока нет</div>'; return; }
+  $('#fEmpty').hidden = !!L.length; $('#fList').hidden = !L.length;
   $('#fList').innerHTML = L.map((f, k) => {
-    const F = getFlight(f), st = stats(F);
-    const [dv, du] = st.drift != null ? fmtDist(st.drift) : ['—', ''];
-    return `<button class="fl" data-k="${k}">
-      <div class="fl-h">№ ${F.no} ${F.isNew ? '<span class="new">НОВЫЙ</span>' : ''}${F.file ? '<span class="new" style="background:var(--info)">ФАЙЛ</span>' : ''} <small>${fmtDate(F.date)}</small></div>
-      <div class="fl-big num">${fmtTime(st.dur)}<small>в воздухе</small></div>
-      <div class="fl-m"><span>макс <b>${Math.round(st.top.alt)} м</b></span><span>DT <b>${F.dtT != null ? fmtTime(F.dtT) : '—'}</b></span><span>снос <b>${dv} ${du}</b></span></div>
-      <canvas></canvas></button>`;
+    const F = getFlight(f), st = stats(F), mark = F.isNew ? tr('новый') : F.file && F.src !== 'timer' ? tr('файл') : '';
+    return `<button type="button" class="fl" data-k="${k}"><span><b>${tr('№')} ${F.no}${mark ? ` <small class="new">${mark}</small>` : ''}</b><small>${fmtDate(F.date)}</small></span><canvas></canvas><span><b class="t thin">${fmtTime(st.dur)}</b><small>${Math.round(st.top.alt)} ${tr('м')}</small></span></button>`;
   }).join('');
   $$('#fList .fl').forEach((b) => {
     spark(b.querySelector('canvas'), getFlight(L[+b.dataset.k]));
     b.addEventListener('click', () => openFlight(getFlight(L[+b.dataset.k])));
   });
 }
+function openFlights() { show('scr-flights'); renderFlights(); dlCard(); }
 
 // ---- CSV из таймера (tools/get_flight_v1.ps1) -> полёт
 function parseCsv(text, name) {
@@ -138,7 +136,7 @@ function parseBin(buf, no, tid) {
       temp: rs >= 52 && v.getInt16(o + 48, true) !== -32768 ? v.getInt16(o + 48, true) / 100 : undefined, bat: rs >= 52 && v.getUint16(o + 50, true) ? v.getUint16(o + 50, true) / 1000 : undefined });   // v35
   }
   if (!pts.length) return null;
-  const F = finishFlight(pts, no, `${tid || 'таймер'} №${no}`);
+  const F = finishFlight(pts, no, `${tid ? tid + ' ' : ''}№${no}`);
   F.date = date; F.src = 'timer'; F.tid = tid;
   return F;
 }
@@ -153,28 +151,48 @@ function finishFlight(pts, no, name) {
   return { no, date: new Date().toISOString(), file: name, pts, dtT: dtP ? dtP.t : null, land: landP ? landP.t : pts[pts.length - 1].t };
 }
 // ---- скачать полёты из таймера по Bluetooth: "flist", потом "fget N OFF" кусками по 120 байт
-const DL = { busy: false, list: [] };
-const realTimer = () => typeof MODE !== 'undefined' && MODE === 'real';
+const DL = { busy: false, list: [], act: null };
+const realTimer = () => MODE === 'real';
+// кнопка внизу списка: и состояние, и действие (act - что сделать по нажатию)
+function dlView(cls, icon, title, sub, act) {
+  const b = $('#fDl'); b.className = 'send ' + cls; b.disabled = !act; DL.act = act || null;
+  UI.icon(b.querySelector('svg'), icon); UI.text(b.querySelector('b'), title); const s = b.querySelector('small'); UI.text(s, sub || ''); s.hidden = !sub;
+  if (cls !== 'is-sending') $('#fBar').style.transform = '';
+}
+const kb = (n) => Math.max(1, Math.round(n / 1024));
+// чего ещё нет в телефоне
+function dlNew(list) { const have = new Set(FL.filter((f) => f.src === 'timer' && f.tid === LIVE.L.timer.short).map((f) => f.no)); return list.filter((x) => !have.has(x.n)); }
 async function dlCard() {
-  if (!realTimer() || DL.busy) return;
-  const l = LIVE.L.timer, have = new Set(FL.filter((f) => f.src === 'timer' && f.tid === l.short).map((f) => f.no));
-  if (l.state !== 'on') { $('#fDlT').textContent = 'Таймер не подключён'; $('#fDlS').textContent = 'Подключи таймер, чтобы скачать полёты'; $('#fDl').disabled = true; $('#fDl').textContent = 'Скачать'; return; }
+  if (DL.busy) return;
+  if (!realTimer()) {
+    if (DEMO_FL[0].isNew) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: 1 }), `106 ${tr('КБ')}`, dlDemo); else dlView('', 'check', tr('Всё скачано'));
+    return;
+  }
+  const l = LIVE.L.timer;
+  if (l.state === 'off') { DL.list = []; dlView('is-off', 'plug', tr('Подключить'), tr('Таймер не подключён'), () => LIVE.pickCard('timer', false, true)); return; }
+  if (l.state !== 'on') { dlView('is-conn', 'wait', tr('Подключаюсь')); return; }
+  dlView('is-conn', 'wait', tr('Спрашиваю таймер'));
   try {
     const { r } = await l.send('flist');
-    if (/^flist no/.test(r)) { $('#fDlT').textContent = 'Таймер в полёте'; $('#fDlS').textContent = 'Скачать можно после посадки'; $('#fDl').disabled = true; return; }
-    DL.list = r.replace(/^flist\s*/, '').split(',').filter(Boolean).map((x) => { const [n, b] = x.split(':').map(Number); return { n, b }; }).filter((x) => !have.has(x.n));
-    const kb = Math.max(1, Math.round(DL.list.reduce((a, x) => a + x.b, 0) / 1024));
-    $('#fDlT').textContent = DL.list.length ? `Новых полётов в таймере: ${DL.list.length}` : 'Все полёты скачаны';
-    $('#fDlS').textContent = DL.list.length ? `${kb} КБ, записи 10 раз в секунду` : 'Новых записей в таймере нет';
-    $('#fDl').disabled = !DL.list.length; $('#fDl').textContent = 'Скачать';
-  } catch (e) { $('#fDlT').textContent = 'Нет ответа от таймера'; $('#fDlS').textContent = e.message; $('#fDl').disabled = false; $('#fDl').textContent = 'Ещё раз'; }
+    if (/^flist no/.test(r)) { dlView('is-bad', 'wait', tr('Таймер в полёте'), tr('Скачать можно после посадки'), dlCard); return; }
+    const all = r.replace(/^flist\s*/, '').split(',').filter(Boolean).map((x) => { const [n, b] = x.split(':').map(Number); return { n, b }; });
+    DL.list = dlNew(all);
+    if (DL.list.length) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: DL.list.length }), `${kb(DL.list.reduce((a, x) => a + x.b, 0))} ${tr('КБ')}`, dlRun);
+    else dlView('', 'check', all.length ? tr('Всё скачано') : tr('В таймере записей нет'));
+  } catch (e) { if (l.state === 'on') dlView('is-no', 'warn', tr('Спросить ещё раз'), tr('Таймер: {e}', { e: UI.why(e.message) }), dlCard); }
+  if (isOn('scr-timer')) LIVE.renderTimer();
+}
+function dlBar(done, total) {
+  dlView('is-sending', 'down', tr('Скачиваю, {p} %', { p: Math.round(done / total * 100) }), tr('{a} из {b} КБ', { a: Math.round(done / 1024), b: kb(total) }));
+  $('#fBar').style.transform = `scaleX(${done / total})`;
 }
 async function dlRun() {
   const l = LIVE.L.timer;
   if (DL.busy) return;
-  if (!DL.list.length) { await dlCard(); if (!DL.list.length) return; }
-  DL.busy = true; $('#fDl').disabled = true; $('#fProg').classList.add('show');
-  const total = DL.list.reduce((a, x) => a + x.b, 0); let done = 0, last = null;
+  DL.list = dlNew(DL.list); if (!DL.list.length) { dlCard(); return; }   // повтор после обрыва: только то, что не дошло
+  DL.busy = true;
+  const total = DL.list.reduce((a, x) => a + x.b, 0); let done = 0, last = null, bad = '', fly = false;
+  dlBar(0, total);
   try {
     for (const x of [...DL.list].reverse()) {                       // новые - первыми
       const buf = new Uint8Array(x.b);
@@ -186,172 +204,144 @@ async function dlRun() {
         if (!bin.length) break;
         for (let i = 0; i < bin.length && off + i < x.b; i++) buf[off + i] = bin.charCodeAt(i);
         off += bin.length; done += bin.length;
-        $('#fBar').style.width = (done / total * 100).toFixed(1) + '%';
-        $('#fDlS').textContent = `Полёт №${x.n}: ${Math.round(done / 1024)} из ${Math.round(total / 1024)} КБ`;
+        dlBar(Math.min(done, total), total);
       }
       const F = parseBin(buf.buffer, x.n, l.short);
       if (F) { FL = [F, ...FL.filter((f) => !(f.src === 'timer' && f.tid === F.tid && f.no === F.no))]; last = F; }
     }
-    try { save('f1b.flights', FL); } catch (e) { toast('Память телефона заполнена — удали старые полёты'); }
-    toast(last ? 'Полёты скачаны' : 'Записи пустые');
-  } catch (e) { toast('Скачивание прервалось: ' + e.message); }
-  DL.busy = false; $('#fProg').classList.remove('show'); $('#fBar').style.width = '0';
-  renderFlights(); dlCard();
+    if (!last) bad = tr('Записи пустые');
+  } catch (e) { bad = UI.why(e.message); fly = e.message === 'в полёте'; }
+  if (last) save('f1b.flights', FL);
+  DL.busy = false; renderFlights();
+  if (bad && !fly && l.state === 'on') dlView('is-no', 'warn', tr('Скачать ещё раз'), tr('Прервалось: {e}', { e: bad }), dlRun); else dlCard();
+}
+function dlDemo() {                                    // демо: придуманное скачивание
+  DL.busy = true; let k = 0;
+  const tm = setInterval(() => {
+    k += 4; dlBar(Math.min(100, k) * 1085, 108500);
+    if (k >= 100) { clearInterval(tm); DL.busy = false; DEMO_FL[0].isNew = false; Object.values(demoCache).forEach((f) => { f.isNew = false; }); renderFlights(); dlCard(); }
+  }, 60);
 }
 
 // ---- разбор полёта
-const FD = { F: null, t: 0, play: false, speed: 5, i: 0 };
+const FD = { F: null, t: 0, play: false, speed: 5, i: 0, pad: 6, tab: 'sum', kind: 0 };
 let F3 = null;
 const f3opts = {
   cover: '#fHud',                                                // плашка полного экрана - точку не прятать под ней
   el: $('#f3d'), msg: $('#f3dMsg'), labels: $('#f3dLabels'),
   pts: () => FD.F.pts, cur: () => ({ i: FD.i, s: FD.F.pts[FD.i] }), me: null, dtT: null,
-  viewBtns: $$('#f3dTools [data-v]'), followBtn: $('#f3dFollow'),
+  viewBtns: $$('#f3dTools [data-v]'), followBtns: $$('#f3dTools [data-follow]'),
 };
 function idxAt(t) {
   const P = FD.F.pts; let a = 0, b = P.length - 1;
   while (a < b) { const m = (a + b + 1) >> 1; if (P[m].t <= t) a = m; else b = m - 1; }
   return a;
 }
+// графики: линия цвета фазы (набор, полёт, DT), вторая линия - пунктиром
 const CH = [
-  { k: 'alt', t: 'Высота', u: 'м', c: '#FFC928', f: (p) => p.alt, f2: (p) => p.gpsAlt, l2: 'жёлтая — барометр, пунктир — GPS', d: 0 },
-  { k: 'vs', t: 'Вертикальная скорость', u: 'м/с', c: '#34D399', f: (p) => p.vs, zero: true, d: 1 },
-  { k: 'spd', t: 'Скорость', u: 'км/ч', c: '#60A5FA', f: (p) => p.spd * 3.6, d: 0 },
-  { k: 'temp', t: 'Температура', u: '°C', c: '#FB923C', f: (p) => p.temp, d: 1 },
-  { k: 'pos', t: 'Серво: положение', u: '', c: '#F2F4F7', f: (p) => p.pos, step: true, d: 0 },
-  { k: 'roll', t: 'Крен и тангаж', u: '°', c: '#A78BFA', f: (p) => p.roll, f2: (p) => p.pitch, l2: 'фиолетовая — крен, синяя — тангаж', zero: true, d: 0 },
-  { k: 'bat', t: 'Батарея', u: 'В', c: '#34D399', f: (p) => p.bat, d: 2 },
+  { t: 'Высота', u: 'м', f: (p) => p.alt, f2: (p, P) => (ok(p.gpsAlt) && ok(P[0].gpsAlt) ? p.gpsAlt - P[0].gpsAlt + P[0].alt : undefined), l2: 'сплошная: барометр, пунктир: GPS', d: 0 },
+  { t: 'Подъём', u: 'м/с', f: (p) => p.vs, zero: true, d: 1 },
+  { t: 'Скорость', u: 'км/ч', f: (p) => (p.spd == null ? undefined : p.spd * 3.6), d: 0 },
+  { t: 'Температура', u: '°C', f: (p) => p.temp, d: 1 },
+  { t: 'Серво', u: '', f: (p) => p.pos, step: true, d: 0, l2: 'номер команды, 7 это DT' },
+  { t: 'Крен и тангаж', u: '°', f: (p) => p.roll, f2: (p) => p.pitch, l2: 'сплошная: крен, пунктир: тангаж', zero: true, d: 0 },
+  { t: 'Батарея', u: 'В', f: (p) => p.bat, d: 2 },
 ];
-function drawChart(ch) {
-  const cv = ch.cv, r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  if (!r.width) return;
-  if (cv.width !== Math.round(r.width * dpr)) { cv.width = r.width * dpr; cv.height = r.height * dpr; }
-  const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, r.width, r.height);
-  const P = FD.F.pts, T0 = P[0].t, T1 = P[P.length - 1].t;
-  const W = r.width, H = r.height, L = 30, B = 16, top = 6;
-  const X = (t) => L + (t - T0) / (T1 - T0) * (W - L - 4);
-  // фазы - фоном
-  const bg = { climb: 'rgba(255,201,40,.07)', glide: 'rgba(52,211,153,.05)', dt: 'rgba(248,113,113,.08)', landed: 'rgba(96,165,250,.05)' };
-  let s0 = 0;
-  for (let j = 1; j <= P.length; j++) if (j === P.length || P[j].phase !== P[s0].phase) { g.fillStyle = bg[P[s0].phase] || 'transparent'; g.fillRect(X(P[s0].t), top, X(P[j - 1].t) - X(P[s0].t), H - B - top); s0 = j; }
-  const vals = P.map(ch.def.f).concat(ch.def.f2 ? P.map(ch.def.f2) : []).filter((v) => v !== undefined && isFinite(v));
+const ok = (v) => v != null && isFinite(v);
+function drawChart() {
+  if (FD.tab !== 'ch' || !FD.F) return;
+  const c = CH[FD.kind], cv = $('#chCv'), P = FD.F.pts, p = P[FD.i], v0 = c.f(p), has = P.some((q) => ok(c.f(q)));
+  UI.text($('#chN'), tr('{n} на {t}', { n: tr(c.t), t: fmtTime(FD.t) }));
+  UI.html($('#chV'), ok(v0) ? comma(v0, c.d) + (c.u ? (c.u === '°' ? '' : ' ') + tr(c.u) : '') : '—');
+  UI.text($('#chL'), has ? (c.l2 ? tr(c.l2) : '') : tr('Этих данных в записи нет')); cv.hidden = !has;
+  if (!has || !cv.clientWidth) return;
+  const [g, W, H] = canvas(cv), C = css(cv), T0 = P[0].t, T1 = P[P.length - 1].t, B = 24, top = 22;
+  const vals = P.map(c.f).concat(c.f2 ? P.map((q) => c.f2(q, P)) : []).filter(ok);
   let lo = Math.min(...vals), hi = Math.max(...vals);
-  if (ch.def.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
+  if (c.zero) { lo = Math.min(lo, 0); hi = Math.max(hi, 0); }
   if (hi - lo < 1e-6) { hi += 1; lo -= 1; }
-  const pad = (hi - lo) * 0.08; lo -= pad; hi += pad;
-  const Y = (v) => top + (hi - v) / (hi - lo) * (H - B - top);
-  g.font = '600 10px Barlow, Bahnschrift, sans-serif'; g.fillStyle = '#8C97A6'; g.strokeStyle = 'rgba(255,255,255,.06)'; g.lineWidth = 1;
-  for (let k = 0; k <= 2; k++) {
-    const v = lo + pad + (hi - lo - 2 * pad) * k / 2, y = Y(v);
-    g.beginPath(); g.moveTo(L, y); g.lineTo(W - 4, y); g.stroke();
-    g.textAlign = 'right'; g.fillText((+v.toFixed(Math.max(ch.def.d, Math.abs(hi - lo) < 5 ? 1 : 0)) || 0).toString().replace('.', ',').replace('-', '−'), L - 4, y + 3);
-  }
-  if (ch.def.zero) { g.strokeStyle = 'rgba(255,255,255,.22)'; g.beginPath(); g.moveTo(L, Y(0)); g.lineTo(W - 4, Y(0)); g.stroke(); }
-  g.textAlign = 'center';
-  const tStep = [5, 10, 15, 30, 60, 120].find((d) => (T1 - T0) / d <= 5) || 300;      // 3-5 подписей времени
-  for (let t = Math.ceil(T0 / tStep) * tStep; t <= T1; t += tStep) g.fillText(fmtTime(t), X(t), H - 3);
-  if (FD.F.dtT != null) { g.strokeStyle = 'rgba(248,113,113,.7)'; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(X(FD.F.dtT), top); g.lineTo(X(FD.F.dtT), H - B); g.stroke(); g.setLineDash([]); }
-  const line = (f, col, w, dash) => {
-    g.strokeStyle = col; g.lineWidth = w; g.setLineDash(dash || []); g.beginPath();
-    let pen = false, py = 0;
-    P.forEach((p) => { const v = f(p); if (v === undefined || !isFinite(v)) { pen = false; return; } const x = X(p.t), y = Y(v);
-      if (!pen) { g.moveTo(x, y); pen = true; } else if (ch.def.step) { g.lineTo(x, py); g.lineTo(x, y); } else g.lineTo(x, y); py = y; });
-    g.stroke(); g.setLineDash([]);
+  const dg = Math.max(c.d, hi - lo < 5 ? 1 : 0); g.font = `${C('w')} 15px "Science Gothic", Arial, sans-serif`;
+  const R = FD.pad = Math.ceil(g.measureText(comma(lo, dg)).width) + 8;                 // слева - место под нижнее число
+  const X = (t) => R + (t - T0) / (T1 - T0 || 1) * (W - R - 6), Y = (v) => top + (hi - v) / (hi - lo) * (H - B - top);
+  g.lineWidth = 1; g.strokeStyle = C('line');
+  for (const v of [hi, (hi + lo) / 2, lo]) { g.beginPath(); g.moveTo(v === lo ? R : 0, Y(v)); g.lineTo(W, Y(v)); g.stroke(); }
+  if (c.zero && lo < 0) { g.strokeStyle = C('rail'); g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W, Y(0)); g.stroke(); }
+  const pen = (f, dash) => {                                       // линия по фазам
+    let q = null; g.setLineDash(dash || []);
+    P.forEach((a) => {
+      const v = f(a, P); if (!ok(v)) { q = null; return; } const x = X(a.t), y = Y(v);
+      if (q) { g.strokeStyle = dash ? C('muted') : C(PH_COL[a.phase]); g.beginPath(); g.moveTo(q[0], q[1]); if (c.step) g.lineTo(x, q[1]); g.lineTo(x, y); g.stroke(); }
+      if (!dash || !q || Math.hypot(x - q[0], y - q[1]) > 5) q = [x, y];          // пунктир - отрезками, иначе он сливается
+    });
+    g.setLineDash([]);
   };
-  if (ch.def.f2) line(ch.def.f2, ch.def.k === 'alt' ? 'rgba(242,244,247,.55)' : '#60A5FA', 1.3, ch.def.k === 'alt' ? [4, 3] : null);
-  line(ch.def.f, ch.def.c, 2);
-  // курсор
-  const p = P[FD.i], x = X(p.t);
-  g.strokeStyle = '#F2F4F7'; g.lineWidth = 1; g.beginPath(); g.moveTo(x, top); g.lineTo(x, H - B); g.stroke();
-  const v = ch.def.f(p);
-  if (v !== undefined && isFinite(v)) { g.fillStyle = ch.def.c; g.beginPath(); g.arc(x, Y(v), 4, 0, 7); g.fill(); }
-  ch.val.textContent = v === undefined || !isFinite(v) ? '—' : (ch.def.step ? Math.round(v) : (+v.toFixed(ch.def.d) || 0).toFixed(ch.def.d).replace('.', ',').replace('-', '−')) + (ch.def.u ? ' ' + ch.def.u : '');
+  g.lineJoin = g.lineCap = 'round'; g.lineWidth = 1.5; if (c.f2) pen(c.f2, [1, 4]);
+  g.lineWidth = 2; pen(c.f);
+  g.strokeStyle = C('text'); g.lineWidth = 1; g.beginPath(); g.moveTo(X(p.t), top - 4); g.lineTo(X(p.t), H - B); g.stroke();
+  if (ok(v0)) { g.fillStyle = C('acc'); g.strokeStyle = C('bg'); g.lineWidth = 2; g.beginPath(); g.arc(X(p.t), Y(v0), 6, 0, 7); g.fill(); g.stroke(); }
+  g.fillStyle = C('muted'); g.textBaseline = 'alphabetic'; g.textAlign = 'left'; g.fillText(comma(hi, dg) + (c.u ? (c.u === '°' ? '' : ' ') + tr(c.u) : ''), 0, top - 7);
+  g.fillText(comma(lo, dg), 0, H - B);
+  [[T0, 'left', R], [(T0 + T1) / 2, 'center', X((T0 + T1) / 2)], [T1, 'right', W]].forEach(([t, al, x]) => { g.textAlign = al; g.fillText(fmtTime(t), x, H - 4); });
 }
-function buildCharts() {
-  const F = FD.F;
-  $('#fCharts').innerHTML = '';
-  FD.charts = [];
-  for (const def of CH) {
-    const has = F.pts.some((p) => { const v = def.f(p); return v !== undefined && isFinite(v); });
-    const box = document.createElement('div'); box.className = 'chart';
-    box.innerHTML = `<div class="chart-h"><b>${def.t}${def.f2 ? `<small>${def.l2}</small>` : ''}</b><span class="num"></span></div>` +
-      (has ? '<canvas></canvas>' : `<div class="li-s" style="padding:6px 4px 10px">Нет в этой записи${def.k === 'temp' ? ' — температуру добавим в запись таймера (Timer_v9)' : ''}</div>`);
-    $('#fCharts').appendChild(box);
-    if (!has) continue;
-    const ch = { def, cv: box.querySelector('canvas'), val: box.querySelector('.chart-h span') };
-    FD.charts.push(ch);
-    const scrub = (e) => {
-      const r = ch.cv.getBoundingClientRect(), P = F.pts;
-      const t = P[0].t + Math.max(0, Math.min(1, (e.clientX - r.left - 30) / (r.width - 34))) * (P[P.length - 1].t - P[0].t);
-      setFT(t); setFPlay(false);
-    };
-    ch.cv.addEventListener('pointerdown', (e) => { scrub(e); ch.cv.setPointerCapture(e.pointerId); });
-    ch.cv.addEventListener('pointermove', (e) => { if (e.buttons) scrub(e); });
-  }
+function flightTab(k) {
+  FD.tab = k;
+  $$('#fTabs button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === k)); $$('[data-tab-body]').forEach((b) => { b.hidden = b.dataset.tabBody !== k; });
+  $('#fBody').scrollTop = 0; drawChart();
 }
+function chartKind(i) { FD.kind = i; $$('#fKinds button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); drawChart(); }
 function renderNow() {
-  const p = FD.F.pts[FD.i];
-  const item = (l, v, u, c) => `<div class="m"><div class="m-l">${l}</div><div class="m-v num" ${c ? `style="color:${c}"` : ''}>${v}<small>${u}</small></div></div>`;
-  const ph = { climb: 'Набор', glide: 'Полёт', dt: 'DT', landed: 'Села', ground: 'Земля' }[p.phase];
-  $('#fNow').innerHTML = item('Фаза', ph, '', { climb: 'var(--acc)', glide: 'var(--ok)', dt: 'var(--bad)' }[p.phase])
-    + item('Высота', Math.round(p.alt) || 0, 'м') + item('Верт.', comma(p.vs || 0), 'м/с', p.vs > 0.2 ? 'var(--ok)' : p.vs < -1.5 ? 'var(--bad)' : '')
-    + item('Скорость', comma((p.spd || 0) * 3.6, 0), 'км/ч') + (p.temp !== undefined ? item('Темп.', comma(p.temp), '°C') : '')
-    + item('Серво', p.pos ?? '—', 'пол.') + item('Крен', Math.round(p.roll || 0), '°');
+  const p = FD.F.pts[FD.i], ph = PHASE[p.phase], vs = [signed(p.vs || 0), tr('м/с'), tr('подъём'), p.vs > 0.2 ? 'gr' : p.vs < -1.5 ? 'rd' : ''];
+  const alt = [Math.round(p.alt) || 0, tr('м'), tr('высота')], pos = [p.pos == null ? '—' : p.pos === 7 ? 'DT' : p.pos, '', tr('серво')];
+  UI.facts($('#fNow'), [[fmtTime(FD.t), '', tr(ph.t), '', ph.c], alt, vs, pos]);
+  if (!$('#f3d').classList.contains('full')) return;
+  UI.text($('#fhTime'), fmtTime(FD.t)); UI.text($('#fhTitle'), tr(ph.t));
+  UI.html($('#fhGrid'), hudCells([alt, vs, [p.spd == null ? '—' : comma(p.spd * 3.6, 0), tr('км/ч'), tr('скорость')], pos, [comma(p.roll || 0, 0) + '°', '', tr('крен')], [comma(p.pitch || 0, 0) + '°', '', tr('тангаж')], [Math.round(p.hdg || 0) + '°', '', tr('курс')], [ok(p.temp) ? comma(p.temp) : '—', ok(p.temp) ? '°C' : '', tr('воздух')]]));
 }
 function setFT(t) {
   const P = FD.F.pts;
   FD.t = Math.max(P[0].t, Math.min(P[P.length - 1].t, t));
   FD.i = idxAt(FD.t);
   $('#fpRange').value = FD.t;
-  $('#fpTime').textContent = fmtTime(FD.t);
-  FD.charts.forEach(drawChart);
-  renderNow();
+  drawChart(); renderNow();
   if (F3 && F3.on) F3.update();
-  fHudFill();
 }
-function fHudFill() {
-  if (!$('#f3d').classList.contains('full')) return;
-  $('#fhTime').textContent = $('#fpTime').textContent;
-  $('#fhTitle').textContent = $('#fdTitle').textContent;
-  $('#fhPlay').innerHTML = FD.play ? I.pause : I.play;
-  $('#fhGrid').innerHTML = [...$$('#fNow .m')].map((m) => `<div class="hud-i"><small>${m.querySelector('.m-l').textContent}</small><b class="num" style="${m.querySelector('.m-v').getAttribute('style') || ''}">${m.querySelector('.m-v').innerHTML}</b></div>`).join('');
-}
-function setFPlay(on) { FD.play = on; $('#fpPlay').innerHTML = on ? I.pause : I.play; if ($('#fhPlay')) $('#fhPlay').innerHTML = on ? I.pause : I.play; }
+function setFPlay(on) { FD.play = on; for (const q of ['#fpPlay svg', '#fhPlay svg']) UI.icon($(q), on ? 'pause' : 'play'); }
 function renderSum() {
-  const st = stats(FD.F);
-  const m = (l, v, u, s) => `<div class="m"><div class="m-l">${l}</div><div class="m-v num">${v}<small>${u || ''}</small></div>${s ? `<div class="m-s">${s}</div>` : ''}</div>`;
+  const st = stats(FD.F), F = FD.F, sp = tr('м/с');
+  const m = (l, v, u, s) => `<div><span>${tr(l)}</span><b>${v}${u ? ' ' + u : ''}</b>${s ? `<small>${s}</small>` : ''}</div>`;
   const [dv, du] = st.drift != null ? fmtDist(st.drift) : ['—', ''];
-  $('#fSum').innerHTML =
-    m('Время полёта', fmtTime(st.dur), '', FD.F.dtT != null ? 'DT в ' + fmtTime(FD.F.dtT) : '')
-    + m('Макс. высота', Math.round(st.top.alt), 'м', 'на ' + fmtTime(st.top.t))
-    + m('Высота на DT', st.dtAlt != null ? Math.round(st.dtAlt) : '—', 'м')
-    + m('Снос', dv, du, st.drDir != null ? `на ${dirName(st.drDir)} ${Math.round(st.drDir)}°` : 'нет GPS')
-    + m('Снижение', comma(st.sink, 2), 'м/с', 'в среднем в планировании')
-    + m('Лучший подъём', comma(st.lift, 1), 'м/с', st.lift > 0.1 ? 'был термик' : 'термика не было')
-    + m('Макс. скорость', comma(st.maxSpd * 3.6, 0), 'км/ч')
-    + (st.t0 !== undefined ? m('Температура', comma(st.t0), '°C', `наверху ${comma(st.tMin)} °C`) : m('Температура', '—', '', 'нет в записи'))
-    + (st.bat0 !== undefined ? m('Батарея', comma(st.bat0, 2), 'В', `после ${comma(st.bat1, 2)} В`) : '')
-    + (st.sats !== undefined ? m('GPS', st.sats, 'спутн.') : '');
+  UI.html($('#fSum'),
+    m('В воздухе', fmtTime(st.dur), '', F.dtT != null ? tr('DT в {t}', { t: fmtTime(F.dtT) }) : '')
+    + m('Наибольшая высота', Math.round(st.top.alt), tr('м'), tr('на {t}', { t: fmtTime(st.top.t) }))
+    + m('Высота на DT', st.dtAlt != null ? Math.round(st.dtAlt) : '—', st.dtAlt != null ? tr('м') : '')
+    + m('Снос', dv, du, st.drDir != null ? tr('на {d}, {b}°', { d: dirName(st.drDir), b: Math.round(st.drDir) }) : tr('нет GPS'))
+    + m('Снижение', comma(st.sink, 2), sp, tr('среднее в планировании'))
+    + m('Лучший подъём', comma(st.lift, 1), sp, tr(st.lift > 0.1 ? 'был термик' : 'термика не было'))
+    + m('Наибольшая скорость', comma(st.maxSpd * 3.6, 0), tr('км/ч'))
+    + (st.t0 !== undefined ? m('Воздух', comma(st.t0), '°C', tr('наверху {t} °C', { t: comma(st.tMin) })) : m('Воздух', '—', '', tr('нет в записи')))
+    + (st.bat0 !== undefined ? m('Батарея', comma(st.bat0, 2), tr('В'), tr('после {v} В', { v: comma(st.bat1 ?? st.bat0, 2) })) : '')
+    + (st.sats !== undefined ? m('GPS', st.sats, tr('спутн.')) : ''));
+}
+function flightTexts() {                              // всё, что зависит от языка
+  const F = FD.F; UI.text($('#fdTitle'), tr('Полёт № {n}', { n: F.no })); UI.text($('#fdDate'), fmtDate(F.date) + (F.file && F.src !== 'timer' ? ', ' + F.file : ''));
+  UI.html($('#fKinds'), CH.map((c, i) => `<button type="button" data-kind="${i}">${tr(c.t)}</button>`).join('')); chartKind(FD.kind);
+  renderSum(); renderNow();
 }
 async function openFlight(F) {
-  FD.F = F;
-  $('#fdTitle').textContent = 'Полёт № ' + F.no;
-  $('#fdDate').textContent = (F.file ? F.file + ' · ' : '') + fmtDate(F.date);
+  FD.F = F; FD.i = 0; FD.t = F.pts[0].t;
   $('#fpRange').min = F.pts[0].t; $('#fpRange').max = F.pts[F.pts.length - 1].t;
   $('#fNotes').value = load('f1b.note.' + F.no, '');
-  show('scr-flight');
-  $('#scr-flight').scrollTop = 0;
-  buildCharts(); renderSum();
-  setFT(F.pts[0].t); setFPlay(false);
+  show('scr-flight'); flightTab('sum'); flightTexts(); setFPlay(false);
   f3opts.dtT = F.dtT;
-  if (!F3) { F3 = make3D(f3opts); F3.on = true; await F3.init(); } else { F3.on = true; F3.resize(); F3.load(); }
   setFT(F.dtT != null ? Math.min(F.dtT + 5, F.pts[F.pts.length - 1].t) : F.pts[F.pts.length - 1].t);   // сразу видно весь полёт
+  if (!F3) F3 = make3D(f3opts);
+  F3.on = true; if (!F3.ready) await F3.init(); else { F3.resize(); F3.load(); }
 }
 let fLast = performance.now();
 (function flightLoop(now) {
   requestAnimationFrame(flightLoop);
   const dt = Math.min(0.1, (now - fLast) / 1000); fLast = now;
-  if (!FD.play || !$('#scr-flight').classList.contains('active')) return;
+  if (!FD.play || !isOn('scr-flight')) return;
   const P = FD.F.pts;
   if (FD.t >= P[P.length - 1].t) { setFPlay(false); return; }
   setFT(FD.t + dt * FD.speed);
@@ -360,59 +350,45 @@ let fLast = performance.now();
 // ============================================================================
 //  ПРИВЯЗКА КНОПОК
 // ============================================================================
-const I_SOUND = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path d="M15.5 9.5a4 4 0 0 1 0 5M18 7a8 8 0 0 1 0 10"/></svg>';
 (function timerBind() {
-  const items = [
-    { ico: I.prog, t: 'Программа', s: 'Время команд и DT', go: 'scr-prog' },
-    { ico: I.servo, t: 'Серво вживую', s: 'Команды 1–6 и DT — в градусах', go: 'scr-servo' },
-    { ico: I_SOUND, t: 'Звук и блинкер', s: 'Писк и мигание, код Radio DT', go: 'scr-signals' },
-    { ico: I.chart, t: 'Полёты', s: 'Записи, 3D, высота, скорость, температура', go: 'scr-flights' },
-    { ico: I.me, t: 'Компас таймера', s: 'Калибровка и сверка с телефоном', go: 'cal' },
-  ];
-  $('#tMenu').innerHTML = items.map((x) => `<button class="card mi" data-go="${x.go}"><span class="dev-ico">${x.ico}</span><span><div class="mi-t">${x.t}</div><div class="mi-s">${x.s}</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span></button>`).join('');
-  $$('#tMenu .mi').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.go === 'cal') { LIVE.calOpen('timer'); return; }
-    const nd = { 'scr-prog': 'prog', 'scr-servo': 'servo', 'scr-signals': 'signals' }[b.dataset.go];
-    if (nd) { ND[nd].open(); return; }                     // новый дизайн - screens.js
-    show(b.dataset.go);
-    if (b.dataset.go === 'scr-flights') { renderFlights(); dlCard(); }
+  const on = (id, f, ev = 'click') => $(id).addEventListener(ev, f);
+  $$('#tMenu [data-go]').forEach((b) => b.addEventListener('click', () => {
+    const go = b.dataset.go, nd = { 'scr-prog': 'prog', 'scr-servo': 'servo', 'scr-signals': 'signals' }[go];
+    if (go === 'cal') LIVE.calOpen('timer'); else if (nd) ND[nd].open(); else openFlights();
   }));
-  $$('.back-t').forEach((b) => { b.innerHTML = I.back; b.addEventListener('click', backToTimer); });
-  $('#fdBack').innerHTML = I.back;
-  $('#f3dFull').innerHTML = I_FULL; $('#fHudX').innerHTML = I_SMALL;
-  $('#f3dFull').addEventListener('click', () => { if (!F3) return; setFull($('#f3d'), !$('#f3d').classList.contains('full'), F3); fHudFill(); });
-  $('#fHudX').addEventListener('click', () => F3 && setFull($('#f3d'), false, F3));
-  $('#fhPlay').addEventListener('click', () => $('#fpPlay').click());
-  $('#fdBack').addEventListener('click', () => { if ($('#f3d').classList.contains('full') && F3) setFull($('#f3d'), false, F3); setFPlay(false); if (F3) F3.on = false; show('scr-flights'); renderFlights(); });
+  $$('.back-t').forEach((b) => b.addEventListener('click', backToTimer));
+  const full = (v) => { if (!F3) return; setFull($('#f3d'), v, F3); renderNow(); };
+  on('#f3dFull', () => full(!$('#f3d').classList.contains('full'))); on('#fHudX', () => full(false));
+  on('#fdBack', () => { if ($('#f3d').classList.contains('full')) full(false); setFPlay(false); if (F3) F3.on = false; openFlights(); });
   // полёты
-  $('#fDl').addEventListener('click', () => {
-    if (realTimer()) { dlRun(); return; }                            // настоящий таймер - по Bluetooth
-    if ($('#fDl').disabled) return;
-    $('#fDl').disabled = true; $('#fProg').classList.add('show');
-    let k = 0; const tm = setInterval(() => {
-      k += 4; $('#fBar').style.width = k + '%'; $('#fDlS').textContent = `Скачиваю… ${Math.round(k * 0.96)} КБ`;
-      if (k >= 100) { clearInterval(tm); $('#fDlT').textContent = 'Все полёты скачаны'; $('#fDlS').textContent = 'Новых записей в таймере нет'; $('#fDl').textContent = 'Готово'; DEMO_FL[0].isNew = false; renderFlights(); toast('Полёт № 14 скачан'); }
-    }, 60);
-  });
-  $('#fFile').addEventListener('change', async (e) => {
+  on('#fDl', () => DL.act && DL.act());
+  on('#fFile', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const F = parseCsv(await f.text(), f.name);
     e.target.value = '';
-    if (!F) { toast('Не понял файл'); return; }
+    if (!F) { toast(tr('Не понял файл. Нужна запись полёта CSV')); return; }
     FL = [F, ...FL.filter((x) => x.file !== F.file)]; save('f1b.flights', FL); renderFlights(); openFlight(F);
-  });
-  $('#fpPlay').addEventListener('click', () => { const P = FD.F.pts; if (FD.t >= P[P.length - 1].t) setFT(P[0].t); setFPlay(!FD.play); });
-  $('#fpRange').addEventListener('input', (e) => { setFT(+e.target.value); setFPlay(false); });
-  $$('#fpSpeed button').forEach((b) => b.addEventListener('click', () => { FD.speed = +b.dataset.s; $$('#fpSpeed button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  }, 'change');
+  const play = () => { const P = FD.F.pts; if (FD.t >= P[P.length - 1].t) setFT(P[0].t); setFPlay(!FD.play); };
+  on('#fpPlay', play); on('#fhPlay', play);
+  on('#fpRange', (e) => { setFT(+e.target.value); setFPlay(false); }, 'input');
+  on('#fpSpeed', () => { FD.speed = nextSpeed(FD.speed); $('#fpSpeed').textContent = '×' + FD.speed; });
   $$('#f3dTools [data-v]').forEach((b) => b.addEventListener('click', () => F3 && F3.view(b.dataset.v)));
-  $('#f3dFollow').addEventListener('click', () => F3 && F3.follow());
-  $('#fNotes').addEventListener('input', (e) => save('f1b.note.' + FD.F.no, e.target.value));
-  $('#fdCsv').addEventListener('click', () => {
+  on('#f3dTools [data-follow]', () => F3 && F3.follow());
+  $$('#fTabs button').forEach((b) => b.addEventListener('click', () => flightTab(b.dataset.tab)));
+  on('#fKinds', (e) => { const b = e.target.closest('[data-kind]'); if (b) chartKind(+b.dataset.kind); });
+  const scrub = (e) => {                                          // палец по графику - время полёта
+    const r = $('#chCv').getBoundingClientRect(), P = FD.F.pts, a = P[0].t, b = P[P.length - 1].t;
+    setFT(a + Math.max(0, Math.min(1, (e.clientX - r.left - FD.pad) / (r.width - FD.pad - 6))) * (b - a)); setFPlay(false);
+  };
+  on('#chCv', (e) => { scrub(e); $('#chCv').setPointerCapture(e.pointerId); }, 'pointerdown'); on('#chCv', (e) => { if (e.buttons) scrub(e); }, 'pointermove');
+  on('#fNotes', (e) => save('f1b.note.' + FD.F.no, e.target.value), 'input');
+  on('#fdCsv', () => {
     const P = FD.F.pts, H = 't_s;lat;lon;baro_alt_m;gps_alt_m;vs_ms;speed_ms;heading_deg;pitch_deg;roll_deg;temp_c;pos;phase';
     const rows = P.map((p) => [p.t, p.lat, p.lon, p.alt, p.gpsAlt, p.vs, p.spd, p.hdg, p.pitch, p.roll, p.temp, p.pos, p.phase].map((v) => (typeof v === 'number' ? +v.toFixed(6) : v ?? '')).join(';'));
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([H + '\n' + rows.join('\n')], { type: 'text/csv' }));
     a.download = `flight_${String(FD.F.no).padStart(4, '0')}.csv`; a.click();
   });
-  window.addEventListener('resize', () => { if (FD.F && $('#scr-flight').classList.contains('active')) { FD.charts.forEach(drawChart); F3 && F3.resize(); } });
-  renderSync();
+  window.addEventListener('resize', () => { if (isOn('scr-flight')) { drawChart(); if (F3) F3.resize(); } });
+  UI.on(() => { if (isOn('scr-flights')) { renderFlights(); dlCard(); } if (FD.F) { flightTexts(); if (F3 && F3.ready) F3.lang(); } });
 })();

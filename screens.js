@@ -1,7 +1,7 @@
 // ============================================================================
 //  screens.js - экраны НОВОГО ДИЗАЙНА (Claude Design, 23.12.2026): Программа (время), Серво (углы),
 //  Звук и блинкер, окно «Настройки» (язык, день/ночь, Bluetooth). App_v26.
-//  Каждый экран живёт в своём <section> в shadow DOM: стили screens.css и старый app.css не смешиваются.
+//  Каждый экран живёт в своём <section> в shadow DOM: стили app.css сюда не попадают.
 //  Время и углы - ВСЕГДА разные экраны, серво не рисуем (Армен).
 //  Правила дизайна: docs/DESIGN.md, раздел 11. Исходник: Taimer_Claude_Design/2_ГОТОВО.
 // ============================================================================
@@ -23,17 +23,10 @@ const TX = {
 };
 
 /* ---------- 2. Язык и вид: запоминаются в телефоне ---------- */
-const mem = {
-  get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* память закрыта: работаем без неё */ } }
-};
-const pick1 = (v, list) => list.includes(v) ? v : list[0];
-const PREF = { lang: pick1(mem.get('f1b.lang'), ['ru', 'en']), look: pick1(mem.get('f1b.look'), ['auto', 'day', 'night']) };
+const PREF = UI.pref;                                             // язык и вид - общие для всех экранов (ui.js)
 let L = TX[PREF.lang];
-const mqDark = matchMedia('(prefers-color-scheme: dark)');       // режим iPhone
-const lookNow = () => PREF.look !== 'auto' ? PREF.look : (mqDark.matches ? 'night' : 'day');
-const OLD_BAR = '#0A0D12';                                        // цвет полосы сверху у старых экранов
-function barColor(c) { const m = document.querySelector('meta[name="theme-color"]'); if (m && m.content !== c) m.content = c; }
+const lookNow = () => (UI.day() ? 'day' : 'night');
+UI.on(() => { L = TX[PREF.lang]; for (const x of [ND.prog, ND.servo, ND.signals]) if (x.s.base) x.up({ note: '', hit: -1 }); });
 
 /* ---------- 3. Значки: один набор ---------- */
 const ICON = {
@@ -156,9 +149,8 @@ class Core {
     $('.back').onclick = () => backToTimer();
     $('#openSet').onclick = () => this.up({ sheet: 'set' });
     this.root.querySelectorAll('[data-close]').forEach((b) => { b.onclick = () => this.up({ sheet: '', sure: '', readWhy: '' }); });
-    this.root.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => { PREF.lang = b.dataset.lang; mem.set('f1b.lang', PREF.lang); L = TX[PREF.lang]; this.up({ note: '', hit: -1 }); }; });
-    this.root.querySelectorAll('[data-look]').forEach((b) => { b.onclick = () => { PREF.look = b.dataset.look; mem.set('f1b.look', PREF.look); this.up({}); }; });
-    mqDark.addEventListener('change', () => { if (this.isOpen()) this.up({}); });         // iPhone сменил день на ночь: меняемся сразу
+    this.root.querySelectorAll('[data-lang]').forEach((b) => { b.onclick = () => UI.set('lang', b.dataset.lang); });
+    this.root.querySelectorAll('[data-look]').forEach((b) => { b.onclick = () => UI.set('look', b.dataset.look); });
     new ResizeObserver(() => { if (this.fit()) this.up({}); }).observe(this.root);
   }
   // размеры экрана; false: экран закрыт или ничего не изменилось
@@ -193,7 +185,6 @@ class Core {
   leave() {
     ++this.job; this.stopAll(); Object.assign(this.s, { play: null, lev: 0, send: 'idle', sheet: '' });
     if (this.quiet) { this.quiet = false; this.s.live = true; }
-    if (!ND.any()) barColor(OLD_BAR);
   }
   // связь и программа таймера могли измениться сами: проверяем 3 раза в секунду
   sync(force) {
@@ -307,7 +298,7 @@ class Core {
   }
   common() {
     const s = this.s, $ = this.$, look = lookNow();
-    this.root.dataset.look = look; this.root.lang = PREF.lang; if (this.isOpen()) barColor(look === 'day' ? '#FFFFFF' : '#0E0E0D');
+    this.root.dataset.look = look; this.root.lang = PREF.lang;
     this.root.querySelectorAll('[data-t]').forEach((e) => text(e, L[e.dataset.t]));
     this.root.querySelectorAll('[data-ta]').forEach((e) => e.setAttribute('aria-label', L[e.dataset.ta]));
     $('.demo').hidden = !s.demo;
@@ -543,11 +534,10 @@ class Signals extends Core {
 }
 
 /* ---------- 7. Запуск ---------- */
-const ND = { prog: new Program(), servo: new Servo(), signals: new Signals() };
+const ND = { prog: new Program(), servo: new Servo(), signals: new Signals(), devInfo };
 ND.any = () => [ND.prog, ND.servo, ND.signals].some((x) => x.isOpen());
 ND.sync = () => { for (const x of [ND.prog, ND.servo, ND.signals]) if (x.isOpen()) x.sync(); };
 window.ND = ND;
-if (document.fonts) document.fonts.load('300 16px "Science Gothic"', 'Аа0').catch(() => {});   // чтобы первый показ не мигал
 let syncAt = 0;
 (function frame(now) {
   requestAnimationFrame(frame);

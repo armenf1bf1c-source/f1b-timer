@@ -1,12 +1,12 @@
 // ============================================================================
-//  App_v9 - приложение F1B: выбор устройства + карта пульта.
-//  Два режима: НАСТОЯЩИЙ (Bluetooth к платам, GPS телефона - см. live.js)
-//  и ДЕМО (придуманный полёт, как в App_v1).
+//  app.js - карта пульта, «Идти к модели», карта без интернета, общие мелочи.
+//  Два режима: НАСТОЯЩИЙ (Bluetooth к платам, GPS телефона - live.js) и ДЕМО (придуманный полёт).
+//  Разметка экранов - index.html, язык, вид и окна - ui.js, стили - screens.css и app.css.
 // ============================================================================
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 26;
+const BUILD = 27;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -24,33 +24,8 @@ const BUILD = 26;
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
-// ---------------------------- значки (SVG) ----------------------------------
-const I = {
-  back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
-  go: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>',
-  bt: '<svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10-5 5V2l5 5L7 17"/></svg>',
-  timer: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 13.5V9.5M10 2.5h4M18.5 6.5l1.5-1.5"/></svg>',
-  pult: '<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="7" width="12" height="15" rx="3"/><path d="M9 7V2.5"/><rect x="8.5" y="10" width="7" height="5" rx="1"/><path d="M9.5 18.5h.01M14.5 18.5h.01"/></svg>',
-  layers: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
-  down: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
-  me: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
-  fit: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
-  plane: '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><rect x="11.2" y="2" width="1.6" height="20" rx=".8"/><rect x="1.5" y="8" width="21" height="2.6" rx="1.3"/><rect x="7.5" y="18.5" width="9" height="2" rx="1"/></svg>',
-  play: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l12-7.5z"/></svg>',
-  pause: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
-  refresh: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"/></svg>',
-  wifiOff: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2.4-1.7M2 9a15 15 0 0 1 4.5-2.8M22 9a15 15 0 0 0-10-3.9"/><circle cx="12" cy="20" r=".8" fill="currentColor"/></svg>',
-  prog: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
-  servo: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 17a8 8 0 0 1 16 0"/><path d="M12 17l4-6"/><circle cx="12" cy="17" r="1.5" fill="currentColor"/></svg>',
-  chart: '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20h18M5 16l4-7 4 3 6-8"/></svg>',
-};
-// Вид модели сверху (нос вверх): длинное крыло, фюзеляж, стабилизатор
-const PLANE_SVG = `<svg viewBox="0 0 52 52">
-  <g stroke="#0A0D12" stroke-width="1.6" stroke-linejoin="round" fill="#FFC928">
-    <path d="M24.6 4 Q26 1.8 27.4 4 L27.6 44 L24.4 44 Z"/>
-    <path d="M2.5 17.2 L49.5 17.2 Q50.6 17.2 50.4 18.4 L50.2 20 L1.8 20 L1.6 18.4 Q1.4 17.2 2.5 17.2 Z"/>
-    <path d="M16.5 41.2 L35.5 41.2 L35.5 44.2 L16.5 44.2 Z"/>
-  </g></svg>`;
+// Модель сверху (нос вверх) для карты: жёлтая с тёмной обводкой, видно на любом снимке
+const PLANE_SVG = `<svg viewBox="-160 -100 320 200" stroke-linejoin="round" stroke-linecap="round"><g transform="scale(1.02)"><g fill="#FFC928" stroke="#0E0E0D" stroke-width="22">${UI.PLANE}</g><g fill="#FFC928" stroke="#FFC928" stroke-width="7">${UI.PLANE}</g></g></svg>`;
 
 // ---------------------------- география -------------------------------------
 const D2R = Math.PI / 180;
@@ -65,12 +40,11 @@ function bearing(a, b) {
   const x = Math.cos(a[0] * D2R) * Math.sin(b[0] * D2R) - Math.sin(a[0] * D2R) * Math.cos(b[0] * D2R) * Math.cos((b[1] - a[1]) * D2R);
   return (Math.atan2(y, x) / D2R + 360) % 360;
 }
-const DIRS = ['С', 'СВ', 'В', 'ЮВ', 'Ю', 'ЮЗ', 'З', 'СЗ'];
-const dirName = (b) => DIRS[Math.round(b / 45) % 8];
+const dirName = (b) => tr('С СВ В ЮВ Ю ЮЗ З СЗ').split(' ')[Math.round(b / 45) % 8];
 const fmtTime = (s) => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-const fmtDist = (m) => (m < 1000 ? [String(Math.round(m)), 'м'] : [(m / 1000).toFixed(m < 10000 ? 2 : 1).replace('.', ','), 'км']);
-const plural = (n, a, b, c) => { const m = n % 100, k = n % 10; return m > 10 && m < 20 ? c : k === 1 ? a : k > 1 && k < 5 ? b : c; };
-const comma = (v, d = 1) => v.toFixed(d).replace('.', ',').replace('-', '−');
+const comma = (v, d = 1) => (+v.toFixed(d) || 0).toFixed(d).replace('.', UI.dot()).replace('-', '−');   // без «−0»
+const fmtDist = (m) => (m < 1000 ? [String(Math.round(m)), tr('м')] : [comma(m / 1000, m < 10000 ? 2 : 1), tr('км')]);
+const signed = (v) => (v > 0.05 ? '+' : '') + comma(v);
 
 // ---------------------------- демо-полёт ------------------------------------
 // Поле для примера (не твоё место). Ветер дует на СВ 1.8 м/с.
@@ -118,139 +92,89 @@ const S = {
   follow: true, layer: localStorage.getItem('f1b.layer') || 'sat',
   lastIdx: -1,
 };
+// фаза полёта: слово и цвет подписи (c-climb, c-glide, c-dt - app.css)
 const PHASE = {
-  ground: { t: 'На земле', c: 'var(--muted)', st: 'Таймер готов' },
-  climb:  { t: 'Набор',    c: 'var(--acc)',   st: 'Набор высоты' },
-  glide:  { t: 'Полёт',    c: 'var(--ok)',    st: 'Планирование' },
-  dt:     { t: 'DT',       c: 'var(--bad)',   st: 'DT · спуск' },
-  landed: { t: 'Села',     c: 'var(--info)',  st: 'Модель села' },
+  ground: { t: 'На земле', c: '' },
+  climb:  { t: 'Набор',    c: 'c-climb' },
+  glide:  { t: 'Полёт',    c: 'c-glide' },
+  dt:     { t: 'DT',       c: 'c-dt' },
+  landed: { t: 'Села',     c: '' },
 };
+const TRACK = { climb: '#FFC928', glide: '#7CE0B0', dt: '#FF7A66' };   // линия полёта поверх снимка (карта и 3D)
 
 // ---------------------------- экраны ----------------------------------------
 function show(id) { $$('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
+const isOn = (id) => $('#' + id).classList.contains('active');
+
 // ============================================================================
-//  v16: ЭКРАН «ИДТИ К МОДЕЛИ». NAV {d, b, near} заполняют render() (демо и живой).
+//  ИДТИ К МОДЕЛИ. NAV {d, b, near, why} заполняет mapView() (демо и живой).
 //  Стрелка = направление на модель минус куда смотрит телефон (компас телефона).
-//  Без компаса - стрелка от севера (буква С сверху) и подсказка «иди на ЮВ».
+//  Без компаса - стрелка от севера (буква С сверху) и слова «Иди на ЮВ».
 // ============================================================================
-let NAV = { d: null, b: null, near: false };
+let NAV = { d: null, b: null, near: false, why: '' };
 const GUIDE = {
   on: false, buzzed: false,
   open() {
-    if (window.GEO && MODE === 'real') GEO.compass(true);   // нажатие - можно спросить разрешение
-    this.on = true; this.buzzed = false; $('#guide').classList.add('show'); this.tick();
+    if (MODE === 'real') GEO.compass(true);                    // нажатие - можно спросить разрешение
+    this.on = true; this.buzzed = false; $('#guide').hidden = false; this.rose(); this.tick();
   },
-  close() { this.on = false; $('#guide').classList.remove('show'); },
-  hdg() { return MODE === 'real' ? (window.GEO ? GEO.heading() : null) : S.meHdg; },
+  close() { this.on = false; $('#guide').hidden = true; },
+  hdg() { return MODE === 'real' ? GEO.heading() : S.meHdg; },
+  rose() {                                                     // шкала и стороны света
+    $('#gRose').innerHTML = Array.from({ length: 72 }, (_, i) => `<path d="M0-150V${i % 18 === 0 ? -128 : i % 6 === 0 ? -136 : -142}" transform="rotate(${i * 5})"${i % 18 === 0 ? ' class="big"' : ''}/>`).join('')
+      + [0, 1, 2, 3].map((i) => `<g transform="rotate(${i * 90}) translate(0 -106)"><text data-a="${i * 90}"${i ? '' : ' class="n"'}>${dirName(i * 90)}</text></g>`).join('');
+  },
+  turn(rose, arrow) {
+    $('#gRose').setAttribute('transform', `rotate(${rose.toFixed(1)})`);
+    $$('#gRose text').forEach((t) => t.setAttribute('transform', `rotate(${(-rose - t.dataset.a).toFixed(1)})`));   // буквы стоят прямо
+    if (arrow != null) $('#gArrow').setAttribute('transform', `rotate(${arrow.toFixed(1)})`);
+  },
   tick() {
     if (!this.on) return;
     requestAnimationFrame(() => this.tick());
-    const { d, b, near } = NAV, h = this.hdg();
+    const { d, b, near } = NAV, h = this.hdg(), g = $('#guide');
     const [dv, du] = d != null ? fmtDist(d) : ['—', ''];
-    $('#gDist').textContent = dv; $('#gDistU').textContent = du;
-    $('#gDist').style.color = near ? 'var(--ok)' : '';
-    $('#gCmp').style.display = MODE === 'real' && h == null ? '' : 'none';
-    if (b == null) {
-      $('#gArrow').style.opacity = .2; $('#gSay').textContent = $('#distS').textContent || 'Жду место модели и телефона';
-      $('#gSub').textContent = ''; return;
-    }
-    $('#gArrow').style.opacity = 1;
-    $('#gSub').textContent = `модель на ${dirName(b)} · ${Math.round(b)}°`;
-    if (h == null) {                                       // компаса нет - всё от севера
-      $('#gRose').style.transform = 'rotate(0deg)'; $('#gArrow').style.transform = `rotate(${b}deg)`;
-      $('#gSay').textContent = near ? 'Модель рядом — смотри вокруг' : `Иди на ${dirName(b)}`;
-      $('#gHint').textContent = 'Компас телефона выключен: стрелка показывает от севера (С сверху).';
+    UI.text($('#gDist'), dv); UI.text($('#gDistU'), du);
+    $('#gCmp').hidden = !(MODE === 'real' && h == null);
+    g.classList.toggle('is-none', b == null);
+    if (b == null) { g.classList.remove('ok'); this.turn(-(h || 0), 0); UI.text($('#gSay'), NAV.why || tr('Жду место модели и телефона')); UI.text($('#gHint'), ''); return; }
+    if (h == null) {                                           // компаса нет - всё от севера
+      this.turn(0, b); g.classList.toggle('ok', near);
+      UI.text($('#gSay'), near ? tr('Модель рядом, смотри вокруг') : tr('Иди на {d}', { d: dirName(b) }));
+      UI.text($('#gHint'), tr('Компас телефона выключен. Стрелка показывает от севера, север сверху'));
       return;
     }
-    const rel = ((b - h) % 360 + 540) % 360 - 180;          // -180..180: + направо, - налево
-    $('#gRose').style.transform = `rotate(${-h}deg)`; $('#gArrow').style.transform = `rotate(${rel}deg)`;
-    const a = Math.abs(Math.round(rel));
-    $('#gSay').textContent = near ? 'Модель рядом — смотри вокруг'
-      : a <= 15 ? 'Иди прямо ↑' : a >= 150 ? 'Развернись назад' : rel > 0 ? `Поверни направо на ${a}°` : `Поверни налево на ${a}°`;
-    $('#gSay').style.color = near ? 'var(--ok)' : a <= 15 ? 'var(--acc)' : '';
-    $('#gHint').textContent = 'Держи телефон ровно, экраном вверх, верхом вперёд. Иди туда, куда показывает стрелка.';
+    const rel = ((b - h) % 360 + 540) % 360 - 180, a = Math.abs(Math.round(rel));   // -180..180: + направо, - налево
+    this.turn(-h, rel); g.classList.toggle('ok', near || a <= 15);
+    UI.text($('#gSay'), near ? tr('Модель рядом, смотри вокруг') : a <= 15 ? tr('Иди прямо') : a >= 150 ? tr('Развернись назад')
+      : tr(rel > 0 ? 'Поверни направо на {a}°' : 'Поверни налево на {a}°', { a }));
+    UI.text($('#gHint'), tr('Модель на {d}, {b}°. Держи телефон ровно, экраном вверх', { d: dirName(b), b: Math.round(b) }));
     if (near && !this.buzzed && navigator.vibrate) { navigator.vibrate([200, 100, 200]); this.buzzed = true; }
   },
 };
 
-// опасное действие - только вторым нажатием в течение 3 с (DESIGN.md).
-// el - нажатая кнопка: после первого нажатия она сама красная «Точно? Ещё раз» (тост легко не заметить).
+// опасное действие - только вторым нажатием в течение 3 с. el - нажатая кнопка: после первого нажатия
+// на ней «Точно?» (сообщение внизу легко не заметить).
 const SURE = { k: null, t: 0, el: null, txt: '', tm: 0 };
 function sureReset() {
   if (SURE.el) { SURE.el.textContent = SURE.txt; SURE.el.classList.remove('sure'); }
   clearTimeout(SURE.tm); SURE.k = null; SURE.el = null;
 }
-function sure(key, what, el) {
+function sure(key, el) {
   if (SURE.k === key && Date.now() - SURE.t < 3000) { sureReset(); return true; }
   sureReset();
-  SURE.k = key; SURE.t = Date.now();
-  if (el && el.childElementCount === 0) {
-    SURE.el = el; SURE.txt = el.textContent; el.textContent = 'Точно?'; el.classList.add('sure');
-    SURE.tm = setTimeout(sureReset, 3000);
-  } else toast(what + ' — ещё раз, чтобы подтвердить');
+  SURE.k = key; SURE.t = Date.now(); SURE.el = el; SURE.txt = el.textContent;
+  el.textContent = tr('Точно?'); el.classList.add('sure'); SURE.tm = setTimeout(sureReset, 3000);
   return false;
 }
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  t.classList.toggle('up', !!(window.ND && ND.any()));       // новые экраны: внизу главная кнопка, не закрывать её
+  t.style.setProperty('--toast-b', (isOn('scr-pult') && $('#guide').hidden ? $('#sheet').offsetHeight + 12 : 92) + 'px');   // не закрывать главную кнопку
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
 // ============================================================================
-//  1. ВЫБОР УСТРОЙСТВА
-// ============================================================================
-const DEVS = {
-  timer: { title: 'Таймер', name: 'F1B-Timer-1B10', ico: I.timer, rssi: -52, bat: 84, state: 'Выключен · на земле', extra: 'DT 3:01', at: 900 },
-  pult:  { title: 'Пульт',  name: 'F1B-Pult-FD54',  ico: I.pult,  rssi: -44, bat: 100, state: 'Таймер на связи', extra: 'LoRa\u00a0−34\u00a0дБм', at: 1500 },
-};
-const lvl = (r) => (r > -55 ? 4 : r > -67 ? 3 : r > -80 ? 2 : 1);
-function devCard(kind, found) {
-  const d = DEVS[kind], el = $(kind === 'timer' ? '#devTimer' : '#devPult');
-  el.className = 'dev ' + (found ? 'found appear' : 'missing');
-  el.innerHTML = `
-    <div class="dev-ico">${d.ico}</div>
-    <div class="dev-mid">
-      <div class="dev-t">${d.title}</div>
-      <div class="dev-n mono">${d.name}</div>
-      <div class="dev-s">${found
-        ? `<span class="i"><span class="bars l${lvl(d.rssi)}"><i></i><i></i><i></i><i></i></span>${d.rssi} дБм</span>
-           <span class="i"><span class="batt"><i style="width:${d.bat}%"></i></span>${d.bat}%</span>
-           <span class="i" style="color:var(--text)">${d.state}</span>`
-        : (S.scanning ? 'ищу…' : 'не найден')}</div>
-    </div>
-    <div class="dev-go">${I.go}</div>`;
-}
-function scan() {
-  if (MODE === 'real') { LIVE.cards(); return; }
-  S.scanning = true;
-  $('#radar').classList.add('scan');
-  $('#scanLabel').textContent = 'Ищу устройства…';
-  devCard('timer', false); devCard('pult', false);
-  let n = 0;
-  for (const k of ['timer', 'pult']) {
-    setTimeout(() => {
-      n++; devCard(k, true);
-      $('#scanLabel').innerHTML = `Найдено: <b>${n}</b>`;
-    }, DEVS[k].at);
-  }
-  setTimeout(() => { S.scanning = false; $('#radar').classList.remove('scan'); }, 4200);
-}
-function connect(kind) {
-  if (MODE === 'real') { LIVE.pickCard(kind); return; }
-  const d = DEVS[kind];
-  if ($('#dev' + (kind === 'timer' ? 'Timer' : 'Pult')).classList.contains('missing')) { toast(d.title + ' не найден'); return; }
-  $('#connIco').innerHTML = d.ico;
-  $('#connT').textContent = 'Подключаюсь к ' + d.title.toLowerCase() + 'у…';
-  $('#connS').textContent = d.name;
-  $('#connecting').classList.add('show');
-  setTimeout(() => {
-    $('#connecting').classList.remove('show');
-    if (kind === 'pult') openPHub(); else show('scr-timer');
-  }, 950);
-}
-
-// ============================================================================
-//  2. ПУЛЬТ: КАРТА
+//  КАРТА
 // ============================================================================
 const TILES = {
   sat:  { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', sub: '',
@@ -262,13 +186,13 @@ let map, layerObj, mk = {}, tracks = {}, line, lineLbl;
 
 function makeLayer(k) {
   const t = TILES[k];
-  return L.tileLayer(t.url, { subdomains: t.sub || 'abc', maxNativeZoom: t.maxNative, maxZoom: 20, attribution: t.attr, crossOrigin: 'anonymous', keepBuffer: 4 });
+  return L.tileLayer(t.url, { subdomains: t.sub || 'abc', maxNativeZoom: t.maxNative, maxZoom: 20, attribution: tr(t.attr), crossOrigin: 'anonymous', keepBuffer: 4 });
 }
 function setLayer(k) {
   S.layer = k; localStorage.setItem('f1b.layer', k);
   if (layerObj) map.removeLayer(layerObj);
   layerObj = makeLayer(k).addTo(map);
-  $$('.lay').forEach((b) => b.classList.toggle('on', b.dataset.layer === k));
+  $$('.lay').forEach((b) => b.setAttribute('aria-pressed', b.dataset.layer === k));
 }
 function divIcon(html, cls, size) { return L.divIcon({ html, className: cls || '', iconSize: size || null }); }
 
@@ -276,35 +200,34 @@ function initMap() {
   map = L.map('map', { zoomControl: false, attributionControl: true, zoomSnap: 0.25, inertia: true }).setView(FIELD, 16.25);
   map.attributionControl.setPrefix(false);
   setLayer(S.layer);
-  const cols = { climb: '#FFC928', glide: '#34D399', dt: '#F87171' };
   // сначала тёмные тени (под линией), потом цветные линии трека
-  for (const k in cols) tracks[k] = { halo: L.polyline([], { color: '#0A0D12', weight: 7, opacity: .5, lineCap: 'round', lineJoin: 'round' }).addTo(map) };
-  for (const k in cols) tracks[k].line = L.polyline([], { color: cols[k], weight: 3.5, lineCap: 'round', lineJoin: 'round' }).addTo(map);
-  tracks.walk = { line: L.polyline([], { color: '#60A5FA', weight: 3, dashArray: '2 7', lineCap: 'round' }).addTo(map) };
+  for (const k in TRACK) tracks[k] = { halo: L.polyline([], { color: '#0E0E0D', weight: 6.5, opacity: .45, lineCap: 'round', lineJoin: 'round' }).addTo(map) };
+  for (const k in TRACK) tracks[k].line = L.polyline([], { color: TRACK[k], weight: 3.5, lineCap: 'round', lineJoin: 'round' }).addTo(map);
+  tracks.walk = { line: L.polyline([], { color: '#69A9FF', weight: 3, dashArray: '2 7', lineCap: 'round' }).addTo(map) };
 
-  line = L.polyline([], { color: '#F2F4F7', weight: 2, dashArray: '6 8', opacity: .85 }).addTo(map);
-  lineLbl = L.marker(FIELD, { icon: divIcon('<div class="mk-label num">—</div>', '', [0, 0]), interactive: false }).addTo(map);
-  mk.start = L.marker(FIELD, { icon: divIcon('<div class="mk-pin"><div class="pin s"><b>СТАРТ</b><i></i></div></div>', '', [0, 0]), interactive: false }).addTo(map);
-  mk.dt = L.marker(FIELD, { icon: divIcon('<div class="mk-pin"><div class="pin dt"><b>DT</b><i></i></div></div>', '', [0, 0]), interactive: false });
+  line = L.polyline([], { color: '#FFFFFF', weight: 2, dashArray: '2 8', lineCap: 'round' }).addTo(map);
+  const pin = (t, c) => divIcon(`<div class="mk-pin"><div class="pin ${c}"><b data-i="${t}">${tr(t)}</b><i></i></div></div>`, '', [0, 0]);
+  lineLbl = L.marker(FIELD, { icon: divIcon('<div class="mk-label">—</div>', '', [0, 0]), interactive: false, zIndexOffset: 400 }).addTo(map);
+  mk.start = L.marker(FIELD, { icon: pin('Старт', ''), interactive: false }).addTo(map);
+  mk.dt = L.marker(FIELD, { icon: pin('DT', 'dt'), interactive: false });
   mk.me = L.marker(S.me || FIELD, { icon: divIcon('<div class="mk-me"><div class="mk-cone"></div><div class="mk-dot"></div></div>', '', [80, 80]), interactive: false, zIndexOffset: 500 }).addTo(map);
-  mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + PLANE_SVG + '</div></div>', '', [52, 52]), zIndexOffset: 1000 }).addTo(map);
-  mk.model.on('click', () => { $('#sheet').classList.add('open'); sheetSize(); });
-  mk.pult = L.marker(FIELD, { icon: divIcon('<div class="mk-pult">' + I.pult + '</div>', '', [40, 40]), interactive: false, zIndexOffset: 800 });
-
+  mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + PLANE_SVG + '</div></div>', '', [60, 60]), zIndexOffset: 1000 }).addTo(map);
+  mk.model.on('click', () => panelOpen(true));
+  mk.pult = L.marker(FIELD, { icon: divIcon(`<div class="mk-pult"><svg viewBox="-60 -76 120 152">${UI.PULT}</svg></div>`, '', [40, 40]), interactive: false, zIndexOffset: 800 });
   map.on('dragstart', () => setFollow(false));
 }
-function setFollow(on) { S.follow = on; $('#btnModel').classList.toggle('on', on); }
+function setFollow(on) { S.follow = on; $('#btnModel').hidden = on; }   // пока карта сама идёт за моделью, кнопка не нужна
 
-function sheetSize() {
-  $('#scr-pult').classList.toggle('sheet-open', $('#sheet').classList.contains('open'));
-  requestAnimationFrame(() => document.documentElement.style.setProperty('--sheet-h', $('#sheet').offsetHeight + 'px'));
-}
+// нижняя панель: закрыта - главное, открыта - ещё координаты, GPS, курс, радио, маршрут
+function panelOpen(on) { $('#sheet').classList.toggle('open', on); $('#handle').setAttribute('aria-expanded', on); $('.mside').classList.toggle('under', on); sheetSize(); }   // раскрытая панель - вместо кнопок карты
+function sheetSize() { document.documentElement.style.setProperty('--sheet-h', $('#sheet').offsetHeight + 'px'); }
 function fitAll() {
   const pts = [S.me, modelPos()].filter(Boolean);
   if (MODE === 'real') LIVE.pts.forEach((p) => pts.push([p.lat, p.lon]));
-  if (!pts.length) return;
-  for (const k of ['climb', 'glide', 'dt']) tracks[k].line.getLatLngs().forEach((p) => pts.push([p.lat, p.lng]));
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, 150], paddingBottomRight: [96, $('#sheet').offsetHeight + 80], maxZoom: 18 });   // справа - кнопки
+  if (!pts.length) { toast(tr('Показывать пока нечего: жду GPS')); return; }
+  for (const k in TRACK) tracks[k].line.getLatLngs().forEach((p) => pts.push([p.lat, p.lng]));
+  const top = Math.min(mapTop(), map.getSize().y - $('#sheet').offsetHeight - 80);   // на низком экране место для модели остаётся
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, top], paddingBottomRight: [90, $('#sheet').offsetHeight + 40], maxZoom: 18 });   // справа - кнопки
 }
 
 // ---- текущая точка полёта
@@ -313,7 +236,7 @@ function sampleAt(t) {
   const i = Math.min(FLIGHT.pts.length - 1, Math.floor(t / 0.5));
   return { ...FLIGHT.pts[i], i };
 }
-const modelPos = () => { if (MODE === 'real') return LIVE.model || S.me; const s = sampleAt(S.sim); return [s.lat, s.lon]; };
+const modelPos = () => { if (MODE === 'real') return LIVE.model; const s = sampleAt(S.sim); return [s.lat, s.lon]; };
 
 // ---- телефон: стоит у старта, после посадки идёт к модели
 function stepMe(dtSim) {
@@ -350,108 +273,100 @@ function drawTrack(i) {
   S.lastIdx = i;
 }
 
-// ---- обновить экран
+// ---- ЧИСЛА НА КАРТЕ: одно место для настоящего полёта (LIVE.render) и демо (render).
+//  v: phase, state, fly, dt ('до DT 1:49'), pct (полоса, %), red, d (м), b (°), near, h (куда смотрит телефон), why,
+//     alt, vs, start (м), age (с), old, coord, gps, hdg, lora, bp, bt (батареи, %)
+let MV = {};
+const setA = (el, a) => { a = String(a); if (el.getAttribute('transform') !== a) el.setAttribute('transform', a); };
+const U = (v, u) => (v == null ? ['—', ''] : [v, tr(u)]);
+function age(s) { return s == null ? ['—', ''] : s < 10 ? [comma(s), tr('с')] : s < 60 ? [Math.round(s), tr('с')] : s < 3600 ? [Math.round(s / 60), tr('мин')] : [Math.round(s / 3600), tr('ч')]; }
+function mapView(v) {
+  MV = v;
+  const T = UI.text, pct = (x) => (x == null ? '—' : x + ' %');
+  T($('#flTime'), fmtTime(v.fly)); T($('#flState'), v.state); T($('#flDt'), v.dt);
+  $('#flBar').style.width = Math.max(0, Math.min(100, v.pct)) + '%'; $('#flBar').className = v.red ? 'red' : '';
+  for (const [id, name, x] of [['#bPt', 'пульт', v.bp], ['#bTt', 'таймер', v.bt]]) { T($(id), tr(name) + ' ' + pct(x)); $(id).className = x != null && x < 20 ? 'rd' : ''; }
+  const [dv, du] = v.d != null ? fmtDist(v.d) : ['—', ''];
+  T($('#dist'), dv); T($('#distU'), du);
+  const sheet = $('#sheet'); sheet.classList.toggle('near', !!v.near); sheet.classList.toggle('is-none', v.b == null);
+  T($('#distS'), v.why || (v.near ? tr('Модель рядом, смотри вокруг') : tr('до модели, {d} {b}°', { d: dirName(v.b), b: Math.round(v.b) }) + (v.h == null ? '. ' + tr('Компас телефона выключен') : '')));
+  setA($('#dialArrow'), `rotate(${v.b == null ? 0 : (v.b - (v.h || 0)).toFixed(0)})`);
+  NAV = { d: v.d, b: v.b, near: v.near, why: v.why };
+  $('#btnGo').classList.toggle('main', v.d != null);             // нет места модели - кнопка не главная
+  const alt = [...U(v.alt != null ? Math.round(v.alt) : null, 'м'), tr('высота')];
+  const vs = [...U(v.vs != null ? signed(v.vs) : null, 'м/с'), tr('подъём'), v.vs > 0.2 ? 'gr' : v.vs < -1.5 ? 'rd' : ''];
+  const data = [...age(v.age), tr('данные'), v.old ? 'wn' : ''], st = v.start != null ? fmtDist(v.start) : ['—', ''];
+  const landed = v.phase === 'landed' || v.phase === 'dt';
+  const f3 = $('#scr-pult').classList.contains('mode3d'), box = $('#mFacts');
+  box.classList.toggle('f4', f3);
+  UI.facts(box, f3 ? [alt, vs, [dv, du, tr('до модели')], data] : [alt, landed && v.phase === 'landed' ? [...st, tr('от старта')] : vs, data]);
+  T($('#rCoord'), v.coord || '—'); UI.html($('#mStart'), UI.unit(...st)); T($('#rGps'), v.gps); T($('#rHdg'), v.hdg); T($('#rLora'), v.lora);
+  if ($('#view3d').classList.contains('full')) {                 // полный экран 3D: всё важное поверх полёта
+    T($('#hTime'), fmtTime(v.fly)); T($('#hState'), v.state); T($('#hDt'), v.dt);
+    const dir = v.b != null ? [Math.round(v.b) + '°', dirName(v.b)] : ['—', ''];
+    UI.html($('#hGrid'), hudCells([alt, vs, [dv, du, tr('до модели')], [...dir, tr('куда')], [...st, tr('от старта')], data, [v.rssi != null ? comma(v.rssi, 0) : '—', v.rssi != null ? tr('дБм') : '', tr('радио')], [`${v.bp ?? '—'} / ${v.bt ?? '—'}`, '%', tr('батареи')]]));
+  }
+}
+const hudCells = (a) => a.map(([v, u, l, c]) => `<div><b class="${c || ''}">${UI.unit(v, u)}</b><span>${l}</span></div>`).join('');
+
+// ---- сообщения на карте: [[значок, цвет, заголовок, пояснение], ...] (не больше двух сразу)
+function mapMsgs(list) {
+  if (!navigator.onLine) list.push(['net', 'wn', tr('Нет интернета'), tr('Карта из памяти телефона')]);
+  const box = $('#mmsg'), l = list.slice(0, 2);
+  UI.html(box, l.map(([i, c, t, s]) => `<div><span class="${c}">${UI.ic(i, 22)}</span><span>${t}${s ? `<small>${s}</small>` : ''}</span></div>`).join(''));
+  box.hidden = !l.length;
+  // низкий экран: второе сообщение прячу, если из-за него не видно карту
+  if (l.length > 1) { const x = box.lastElementChild; x.style.display = ''; if ($('#map').clientHeight - $('#sheet').offsetHeight - box.offsetTop - box.offsetHeight < 110) x.style.display = 'none'; }
+}
+
+// ---- держать модель (или меня) в свободной части карты
+// занято сверху: шапка и сообщения
+function mapTop() { const m = $('#mmsg'); return Math.max(110, m.hidden ? 0 : m.offsetTop + m.offsetHeight + 34); }
+function followTo(p) {
+  const size = map.getSize(), pt = map.latLngToContainerPoint(p), bot = size.y - $('#sheet').offsetHeight - 30, top = Math.min(mapTop(), bot - 40);
+  if (pt.x < 50 || pt.x > size.x - 90 || pt.y < top || pt.y > bot) {   // справа - кнопки
+    const target = map.containerPointToLatLng([size.x / 2, (top + bot) / 2]), c = map.getCenter();
+    map.panTo([c.lat + p[0] - target.lat, c.lng + p[1] - target.lng], { animate: true, duration: 0.6 });
+  }
+}
+const layerOn = (x, on) => { if (on && !map.hasLayer(x)) x.addTo(map); if (!on && map.hasLayer(x)) map.removeLayer(x); };
+function lineTo(me, m, d) {                                        // линия я -> модель с расстоянием
+  if (d == null) { line.setLatLngs([]); layerOn(lineLbl, false); return; }
+  line.setLatLngs([me, m]); layerOn(lineLbl, d >= 25);
+  lineLbl.setLatLng([(me[0] + m[0]) / 2, (me[1] + m[1]) / 2]);
+  const lb = lineLbl.getElement(); if (lb) UI.text(lb.firstChild, fmtDist(d).join(' '));
+}
+function modelMark(p, hdg, landed) {
+  mk.model.setLatLng(p); const el = mk.model.getElement(); if (!el) return;
+  el.querySelector('.mk-plane').style.transform = `rotate(${hdg}deg)`; el.querySelector('.mk-wrap').classList.toggle('landed', landed);
+}
+
+// ---- демо: обновить карту
 function render() {
-  const s = sampleAt(S.sim);
-  const m = [s.lat, s.lon];
-  const ph = PHASE[s.phase];
-  if (s.i !== undefined) drawTrack(s.i); else drawTrack(-1);
-
-  // модель (можно спрятать: слои -> что видно)
-  const hasD = (x, on) => { if (on && !map.hasLayer(x)) x.addTo(map); if (!on && map.hasLayer(x)) map.removeLayer(x); };
-  hasD(mk.model, VIS.model);
-  // пульт: в демо он в руке, в паре метров от меня
-  hasD(mk.pult, VIS.pult); mk.pult.setLatLng([S.me[0] + 0.00002, S.me[1] + 0.00003]);
-  mk.model.setLatLng(m);
-  const el = mk.model.getElement();
-  if (el) {
-    el.querySelector('.mk-plane').style.transform = `rotate(${s.hdg}deg)`;
-    el.querySelector('.mk-wrap').classList.toggle('landed', s.phase === 'landed');
-  }
-  // я
+  const s = sampleAt(S.sim), m = [s.lat, s.lon];
+  drawTrack(s.i !== undefined ? s.i : -1);
+  layerOn(mk.model, VIS.model);
+  layerOn(mk.pult, VIS.pult); mk.pult.setLatLng([S.me[0] + 0.00002, S.me[1] + 0.00003]);   // в демо пульт в руке
+  modelMark(m, s.hdg, s.phase === 'landed');
   mk.me.setLatLng(S.me);
-  const me = mk.me.getElement();
-  if (me) me.querySelector('.mk-cone').style.transform = `rotate(${S.meHdg}deg)`;
-
-  // линия я -> модель
-  const d = distM(S.me, m), b = bearing(S.me, m);
-  line.setLatLngs([S.me, m]);
-  lineLbl.setLatLng([(S.me[0] + m[0]) / 2, (S.me[1] + m[1]) / 2]);
-  const [dv, du] = fmtDist(d);
-  const lb = lineLbl.getElement(); if (lb) { lb.firstChild.textContent = dv + ' ' + du; lb.style.display = d < 25 ? 'none' : ''; }
-
-  // верхняя плашка полёта
-  $('#flDot').style.background = ph.c;
-  $('#flState').textContent = ph.t;
-  const fly = Math.max(0, Math.min(S.sim, FLIGHT.land));
-  $('#flTime').textContent = fmtTime(fly);
-  if (s.phase === 'landed') $('#flDt').textContent = 'села ' + fmtTime(S.sim - FLIGHT.land) + ' назад';
-  else if (s.phase === 'dt') $('#flDt').textContent = 'DT был в 3:01';
-  else $('#flDt').textContent = 'до DT ' + fmtTime(DT_AT - Math.max(0, S.sim));
-  $('#flBar').style.width = Math.min(100, Math.max(0, S.sim) / DT_AT * 100) + '%';
-  $('#flBar').style.background = s.phase === 'dt' || s.phase === 'landed' ? 'var(--bad)' : 'var(--acc)';
-
-  // нижняя панель
-  $('#stDot').style.background = ph.c;
-  $('#stText').textContent = ph.st;
-  $('#dist').textContent = dv; $('#distU').textContent = du;
-  const near = d < 15 && s.phase === 'landed';             // дошли - модель рядом
-  $('#distS').innerHTML = near ? '<b style="color:var(--ok)">Модель рядом — смотри вокруг</b>' : `до модели · <b>${dirName(b)} ${Math.round(b)}°</b>`;
-  $('#dist').style.color = near ? 'var(--ok)' : '';
-  $('#dialArrow').style.transform = `rotate(${b - S.meHdg}deg)`;
-  NAV = { d, b, near };
-  $('#mAlt').innerHTML = `${Math.round(s.alt)}<small>м</small>`;
-  $('#mVs').innerHTML = s.phase === 'ground' || s.phase === 'landed' ? '0<small>м/с</small>' : `${comma(s.vs)}<small>м/с</small>`;
-  $('#mVs').style.color = s.vs > 0.2 ? 'var(--ok)' : s.vs < -1.5 ? 'var(--bad)' : '';
-  const [sv, su] = fmtDist(distM(FIELD, m));
-  $('#mStart').innerHTML = `${sv}<small>${su}</small>`;
-  const age = 0.2 + ((S.sim * 7.3) % 1) * 0.5;
-  $('#mAge').innerHTML = `${comma(age)}<small>с</small>`;
-  $('#rCoord').textContent = `${s.lat.toFixed(6)}, ${s.lon.toFixed(6)}`;
-  $('#rGps').textContent = '3D · 9 спутников';
-  $('#rHdg').textContent = `${Math.round(s.hdg)}° · ${comma(s.spd * 3.6, 0)} км/ч`;
-  $('#rLora').textContent = `${Math.round(-34 - d / 25)} дБм · 2 пакета/с`;
-
-  if (typeof V3 !== 'undefined' && V3.on) V3.update();
-
-  // демо-полоса
-  $('#dTime').textContent = (S.sim < 0 ? '−' : '') + fmtTime(Math.abs(S.sim));
+  const me = mk.me.getElement(); if (me) me.querySelector('.mk-cone').style.transform = `rotate(${S.meHdg}deg)`;
+  const d = distM(S.me, m), sim = Math.max(0, S.sim), landed = s.phase === 'landed';
+  lineTo(S.me, m, d);
+  mapView({ phase: s.phase, state: tr(PHASE[s.phase].t), fly: Math.min(sim, FLIGHT.land), pct: sim / DT_AT * 100, red: landed || s.phase === 'dt',
+    dt: landed ? tr('{t} назад', { t: fmtTime(S.sim - FLIGHT.land) }) : s.phase === 'dt' ? tr('DT был в {t}', { t: fmtTime(DT_AT) }) : tr('до DT {t}', { t: fmtTime(DT_AT - sim) }),
+    d, b: bearing(S.me, m), near: d < 15 && landed, h: S.meHdg, alt: s.alt, vs: landed || s.phase === 'ground' ? 0 : s.vs, start: distM(FIELD, m), age: 0.2 + ((S.sim * 7.3) % 1 + 1) % 1 * 0.5,
+    coord: `${s.lat.toFixed(6)}, ${s.lon.toFixed(6)}`, gps: tr('3D, {n} спутн.', { n: 9 }), hdg: `${Math.round(s.hdg)}°, ${comma(s.spd * 3.6, 0)} ${tr('км/ч')}`,
+    rssi: Math.round(-34 - d / 25), lora: `${comma(-34 - d / 25, 0)} ${tr('дБм')}`, bp: 100, bt: 84 });
+  mapMsgs([]);
+  if (V3.on) V3.update();
+  UI.text($('#dTime'), (S.sim < 0 ? '−' : '') + fmtTime(Math.abs(S.sim)));
   if (document.activeElement !== $('#dRange')) $('#dRange').value = S.sim;
-
-  // следить за моделью: держать её в середине карты
-  if (S.follow) {
-    const size = map.getSize(), pt = map.latLngToContainerPoint(m);
-    const top = 170, bot = size.y - $('#sheet').offsetHeight - 30;
-    if (pt.x < 50 || pt.x > size.x - 80 || pt.y < top || pt.y > bot) {   // справа - кнопки
-      const target = map.containerPointToLatLng([size.x / 2, (top + bot) / 2]);
-      const c = map.getCenter();
-      map.panTo([c.lat + m[0] - target.lat, c.lng + m[1] - target.lng], { animate: true, duration: 0.6 });
-    }
-  }
+  if (S.follow) followTo(m);
 }
 
-// ---- App_v14: что видно на карте (модель, пульт; я - всегда)
+// ---- что видно на карте (модель, пульт; я - всегда)
 const VIS = (() => { try { return Object.assign({ model: true, pult: true }, JSON.parse(localStorage.getItem('f1b.vis') || '{}')); } catch (e) { return { model: true, pult: true }; } })();
-
-// ---- App_v14: главная пульта - карта и калибровка компаса
-function openPHub() {
-  show('scr-phub');
-  if (MODE === 'real') LIVE.renderPHub(); else {
-    $('#phTag').style.display = ''; $('#phChipN').textContent = DEVS.pult.name.slice(-4);
-    $('#phState').textContent = 'Подключён'; $('#phSub').textContent = 'таймер на связи · ' + DEVS.pult.extra; $('#phGps').textContent = 'компас 35° СВ';
-  }
-}
-function phubBind() {
-  const items = [
-    { ico: I.plane, t: 'Карта — найти модель', s: 'Модель, пульт и я на карте, расстояние и направление', go: 'map' },
-    { ico: I.me, t: 'Компас пульта', s: 'Калибровка и сверка с телефоном', go: 'cal' },
-  ];
-  $('#phMenu').innerHTML = items.map((x) => `<button class="card mi" data-go="${x.go}"><span class="dev-ico">${x.ico}</span><span><div class="mi-t">${x.t}</div><div class="mi-s">${x.s}</div></span><span style="margin-left:auto;color:var(--muted)">${I.go}</span></button>`).join('');
-  $$('#phMenu .mi').forEach((b) => b.addEventListener('click', () => {
-    if (b.dataset.go === 'cal') { if (MODE === 'real') LIVE.calOpen('pult'); else toast('Калибровка — только с настоящим пультом'); return; }
-    if (MODE === 'real') LIVE.openMap(); else openPult();
-  }));
-}
+const visSync = () => $$('[data-vis]').forEach((x) => x.setAttribute('aria-checked', !!VIS[x.dataset.vis]));
 
 function openPult() {
   show('scr-pult');
@@ -459,18 +374,15 @@ function openPult() {
     initMap();
     const lp = FLIGHT.pts[FLIGHT.pts.length - 1];       // хватит времени дойти до модели пешком
     $('#dRange').max = Math.ceil(FLIGHT.land + distM(ME0, [lp.lat, lp.lon]) / 1.5 + 25);
-    // цветная полоска под ползунком: ожидание, набор, полёт, DT, поиск
-    const T0 = -6, T1 = +$('#dRange').max, seg = [[T0, 0, '#343D4C'], [0, 38, '#FFC928'], [38, DT_AT, '#34D399'], [DT_AT, FLIGHT.land, '#F87171'], [FLIGHT.land, T1, '#60A5FA']];
-    $('#dPhases').innerHTML = seg.map(([a, b, c]) => `<i style="flex:${b - a};background:${c}"></i>`).join('');
     setInterval(tick, 100);
   }
-  setTimeout(() => { map.invalidateSize(); sheetSize(); if (MODE === 'real') LIVE.render(); else render(); }, 50);
+  setTimeout(() => { map.invalidateSize(); if (MODE === 'real') LIVE.render(); else render(); sheetSize(); }, 50);
 }
 let lastTick = performance.now();
 function tick() {
   const now = performance.now(), dtR = Math.min(0.3, (now - lastTick) / 1000); lastTick = now;
-  if (!$('#scr-pult').classList.contains('active')) return;
-  if (MODE === 'real') { LIVE.render(); hudFill(); return; }
+  if (!isOn('scr-pult')) return;
+  if (MODE === 'real') { LIVE.render(); return; }
   if (S.play) {
     const dts = dtR * S.speed;
     S.sim = Math.min(S.sim + dts, +$('#dRange').max);
@@ -478,32 +390,27 @@ function tick() {
     if (S.sim >= +$('#dRange').max) setPlay(false);
   }
   render();
-  hudFill();
 }
-// ---- полный экран 3D: всё важное мелким шрифтом поверх 3D
-const I_FULL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>';
-const I_SMALL = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg>';
+// ---- полный экран 3D
 function setFull(el, on, v) {
-  el.classList.toggle('full', on);
-  document.body.classList.toggle('full3d', on);
+  el.classList.toggle('full', on); UI.apply(el);
   try {                                             // настоящий полный экран, где браузер умеет (на iPhone - нет)
     if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
     if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
   } catch (e) { /* пусто */ }
+  if (v === V3) { if (MODE === 'real') LIVE.render(); else render(); }   // сначала цифры наверху: от их высоты зависит место под полёт
   requestAnimationFrame(() => { v.resize(); v.update(true); if (v.curView) v.view(v.curView); });   // вид заново под новый размер
 }
-function hudFill() {
-  if (!$('#view3d').classList.contains('full')) return;
-  const tx = (id) => $(id).textContent, hx = (id) => $(id).innerHTML;
-  $('#hDot').style.background = $('#flDot').style.background;
-  $('#hState').textContent = tx('#flState'); $('#hTime').textContent = tx('#flTime'); $('#hDt').textContent = tx('#flDt');
-  const dir = (tx('#distS').match(/([СЮВЗ]{1,2} \d+°)/) || ['', ''])[1];
-  const it = (l, v, c) => `<div class="hud-i"><small>${l}</small><b class="num" ${c ? `style="color:${c}"` : ''}>${v}</b></div>`;
-  $('#hGrid').innerHTML = it('Высота', hx('#mAlt')) + it('Верт.', hx('#mVs'), $('#mVs').style.color) + it('До модели', tx('#dist') + '<small>' + tx('#distU') + '</small>') + it('Куда', dir || '—')
-    + it('От старта', hx('#mStart')) + it('Данные', hx('#mAge')) + it('LoRa', tx('#rLora').replace(' дБм', '<small>дБм</small>')) + it('Батареи', 'П ' + tx('#bPt') + ' · Т ' + tx('#bTt'));
+async function set3d(on) {                          // карта <-> 3D
+  if (!on && $('#view3d').classList.contains('full')) setFull($('#view3d'), false, V3);
+  $('#scr-pult').classList.toggle('mode3d', on); $('#btn3d').textContent = on ? '2D' : '3D';
+  if (on) panelOpen(false);
+  if (MODE === 'real') LIVE.render(); else render();
+  sheetSize(); V3.on = on;
+  if (on && !V3.ready) await V3.init(); else if (on) { V3.resize(); if (MODE === 'real') V3.load(); else V3.update(true); }
 }
 
-function setPlay(on) { S.play = on; $('#dPlay').innerHTML = on ? I.pause : I.play; }
+function setPlay(on) { S.play = on; UI.icon($('#dPlay svg'), on ? 'pause' : 'play'); }
 function restartDemo() {
   S.sim = -6; S.me = ME0.slice(); S.walk = []; tracks.walk.line.setLatLngs([]);
   setFollow(true); map.setView(FIELD, 16.25);
@@ -530,32 +437,36 @@ function tileList(center, radiusKm, zMax, layers) {
   return urls;
 }
 const off = { rad: 2, z: 17, lay: 'cur', busy: false, stop: false };
-function offLayers() { return off.lay === 'all' ? ['sat', 'dark'] : [S.layer]; }
+const offLayers = () => (off.lay === 'all' ? ['sat', 'dark'] : [S.layer]);
+const mb = (n) => comma(n / 1048576, 1) + ' ' + tr('МБ');
+function offGo(b, s, busy) { UI.text($('#oGo b'), b); UI.text($('#oGo small'), s); $('#oGo').classList.toggle('is-changed', !busy); $('#oGo').classList.toggle('is-sending', !!busy); }
 function offEstimate() {
+  for (const [id, k] of [['oRad', 'rad'], ['oZoom', 'z'], ['oLay', 'lay']]) $$('#' + id + ' button').forEach((b) => b.setAttribute('aria-pressed', b.dataset.v === String(off[k])));
+  if (off.busy || !map) return;
   const n = tileList([map.getCenter().lat, map.getCenter().lng], off.rad, off.z, offLayers()).length;
-  $('#oCount').textContent = n;
-  $('#oSize').innerHTML = `${comma(n * 0.012, 1)}<small>МБ</small>`;   // спутник ~12 КБ на плитку
+  offGo(tr('Сохранить карту'), tr('{n} кусочков, около {m} МБ', { n, m: comma(n * 0.012, 0) }));   // спутник ~12 КБ на кусочек
 }
 async function offStore() {
-  let txt = 'В памяти: —';
+  let txt;
   try {
-    const c = await caches.open(TILE_CACHE); const keys = await c.keys();
+    const keys = await (await caches.open(TILE_CACHE)).keys();
     const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
-    txt = `В памяти: ${keys.length} ${plural(keys.length, 'плитка', 'плитки', 'плиток')}` + (est ? ` · ${comma(est.usage / 1048576, 1)} МБ` : '');
-  } catch (e) { txt = 'Память недоступна в этом браузере'; }
-  $('#oStore').textContent = txt;
+    txt = tr('В памяти кусочков: {n}', { n: keys.length }) + (est ? ', ' + mb(est.usage) : '');
+    $('#oClear').hidden = !keys.length;
+  } catch (e) { txt = tr('Память недоступна в этом браузере'); $('#oClear').hidden = true; }
+  UI.text($('#oStore'), txt);
 }
 async function offDownload() {
   if (off.busy) { off.stop = true; return; }
   const urls = tileList([map.getCenter().lat, map.getCenter().lng], off.rad, off.z, offLayers());
+  let cache; try { cache = await caches.open(TILE_CACHE); } catch (e) { toast(tr('Память недоступна в этом браузере')); return; }
   off.busy = true; off.stop = false;
-  $('#oGo').textContent = 'Стоп'; $('#oProg').classList.add('show');
-  const cache = await caches.open(TILE_CACHE);
   let done = 0, bytes = 0, fail = 0, i = 0;
   const upd = () => {
-    $('#oBar').style.width = (done / urls.length * 100) + '%';
-    $('#oText').textContent = `${done} из ${urls.length} · ${comma(bytes / 1048576, 1)} МБ` + (fail ? ` · ошибок ${fail}` : '');
+    $('#oBar').style.transform = `scaleX(${done / urls.length})`;
+    offGo(tr('Остановить'), tr('{a} из {b}', { a: done, b: urls.length }) + ', ' + mb(bytes) + (fail ? ', ' + tr('ошибок {n}', { n: fail }) : ''), true);
   };
+  upd();
   async function worker() {
     while (i < urls.length && !off.stop) {
       const u = urls[i++];
@@ -570,115 +481,73 @@ async function offDownload() {
     }
   }
   await Promise.all(Array.from({ length: 6 }, worker));
-  upd();
-  $('#oText').textContent += off.stop ? ' · остановлено' : ' · готово ✓';
-  off.busy = false; $('#oGo').textContent = 'Сохранить';
-  offStore();
-}
-
-function netState() {
-  const on = navigator.onLine;
-  const c = $('#netChip');
-  c.innerHTML = I.wifiOff + ' Нет интернета — карта из памяти';
-  c.classList.toggle('show', !on);
+  off.busy = false; $('#oBar').style.transform = '';
+  offEstimate(); offStore();
+  toast(off.stop ? tr('Остановлено. Сохранено {a} из {b}', { a: done - fail, b: urls.length }) : fail ? tr('Сохранено не всё, ошибок {n}. Нажми ещё раз', { n: fail }) : tr('Карта сохранена'));
 }
 
 // ============================================================================
-//  ЗАПУСК
+//  КНОПКИ
 // ============================================================================
 function bind() {
-  $('#radarIco').innerHTML = I.bt;
-  $('#rescan').innerHTML = I.refresh + ' Искать снова';
-  $('#pBack').innerHTML = I.back; $('#tBack').innerHTML = I.back;
-  $('#btnLayers').innerHTML = I.layers; $('#btnOffline').innerHTML = I.down;
-  $('#btnMe').innerHTML = I.me; $('#btnFit').innerHTML = I.fit; $('#btnModel').innerHTML = I.plane;
-  setPlay(true);
-
-  $('#devTimer').addEventListener('click', () => connect('timer'));
-  $('#devPult').addEventListener('click', () => connect('pult'));
-  $('#rescan').addEventListener('click', scan);
-  $('#pBack').addEventListener('click', () => openPHub());
-  $('#phBack').innerHTML = I.back;
-  $('#phBack').addEventListener('click', () => { show('scr-pick'); scan(); });
-  phubBind();
-  // что видно на карте
-  $('#visIcoM').innerHTML = I.plane; $('#visIcoP').innerHTML = I.pult;
-  $('#vfM').innerHTML = I.plane; $('#vfP').innerHTML = I.pult;
-  const visSync = () => $$('[data-vis]').forEach((x) => { x.classList.toggle('on', x.classList.contains('vis') && VIS[x.dataset.vis]); x.classList.toggle('off', !VIS[x.dataset.vis]); });
-  visSync();
-  $$('[data-vis]').forEach((b) => {
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const k = b.dataset.vis;
-      VIS[k] = !VIS[k]; visSync();
-      toast((k === 'model' ? 'Модель' : 'Пульт') + (VIS[k] ? ' — видно на карте' : ' — спрятан с карты'));
-      try { localStorage.setItem('f1b.vis', JSON.stringify(VIS)); } catch (er) { /* пусто */ }
-      if (MODE === 'real') LIVE.render(); else render();
-    });
-  });
-  $('#tBack').addEventListener('click', () => { show('scr-pick'); scan(); });
-
-  $('#v3full').innerHTML = I_FULL; $('#hudX').innerHTML = I_SMALL;
-  $('#v3full').addEventListener('click', () => { setFull($('#view3d'), !$('#view3d').classList.contains('full'), V3); hudFill(); });
-  $('#hudX').addEventListener('click', () => setFull($('#view3d'), false, V3));
-  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) for (const [el, v] of [[$('#view3d'), V3], [$('#f3d'), typeof F3 !== 'undefined' && F3]]) if (el.classList.contains('full') && v) setFull(el, false, v); });
-  $('#btn3d').addEventListener('click', async () => {
-    const on = !$('#scr-pult').classList.contains('mode3d');
-    if (!on && $('#view3d').classList.contains('full')) setFull($('#view3d'), false, V3);
-    $('#scr-pult').classList.toggle('mode3d', on);
-    $('#btn3d').classList.toggle('on', on);
-    $('#btn3d').textContent = on ? '2D' : '3D';
-    V3.on = on;
-    if (on && !V3.ready) await V3.init(); else if (on) { V3.resize(); if (MODE === 'real') V3.load(); else V3.update(true); }
-  });
-  $$('#v3tools [data-v]').forEach((b) => b.addEventListener('click', () => V3.view(b.dataset.v)));
-  $('#v3follow').addEventListener('click', () => V3.follow());
-  $('#btnLayers').addEventListener('click', (e) => { e.stopPropagation(); $('#popLayers').classList.toggle('show'); });
-  $$('.lay').forEach((b) => b.addEventListener('click', () => { setLayer(b.dataset.layer); $('#popLayers').classList.remove('show'); }));
-  document.addEventListener('click', (e) => { if (!e.target.closest('#popLayers')) $('#popLayers').classList.remove('show'); });
-  $('#btnModel').addEventListener('click', () => { const p = modelPos(); if (!p) { toast('Модель ещё без GPS'); return; } setFollow(true); map.setView(p, Math.max(map.getZoom(), 16.5)); });
-  $('#btnMe').addEventListener('click', () => { if (!S.me) { toast('Жду GPS телефона'); return; } setFollow(false); map.setView(S.me, Math.max(map.getZoom(), 17)); });
-  $('#btnFit').addEventListener('click', () => { setFollow(false); fitAll(); });
-  $('#btnGo').addEventListener('click', () => GUIDE.open());
-  $('.dial').addEventListener('click', () => GUIDE.open());
-  $('#gX').innerHTML = I.back; $('#gX').addEventListener('click', () => GUIDE.close());
-  $('#gCmp').addEventListener('click', () => { if (window.GEO) GEO.compass(); });
-
-  $('#handle').addEventListener('click', () => { $('#sheet').classList.toggle('open'); sheetSize(); });
-  let y0 = null;
-  $('#sheet').addEventListener('touchstart', (e) => { y0 = e.touches[0].clientY; }, { passive: true });
-  $('#sheet').addEventListener('touchend', (e) => {
-    if (y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null;
-    if (dy < -30) $('#sheet').classList.add('open'); else if (dy > 30) $('#sheet').classList.remove('open'); sheetSize();
-  });
-  $('#btnCopy').addEventListener('click', () => { navigator.clipboard?.writeText($('#rCoord').textContent); toast('Координаты скопированы'); });
-  $('#btnNav').addEventListener('click', () => { const p = modelPos(); if (!p) { toast('Модель ещё без GPS'); return; } window.open(`https://www.google.com/maps/dir/?api=1&destination=${p[0].toFixed(6)},${p[1].toFixed(6)}&travelmode=walking`, '_blank'); });
-
-  $('#dPlay').addEventListener('click', () => { if (S.sim >= +$('#dRange').max) restartDemo(); setPlay(!S.play); });
-  $$('#dSpeed button').forEach((b) => b.addEventListener('click', () => {
-    S.speed = +b.dataset.s; $$('#dSpeed button').forEach((x) => x.classList.toggle('on', x === b));
+  const on = (id, f, ev = 'click') => $(id).addEventListener(ev, f);
+  on('#devTimer', () => LIVE.pickCard('timer'));
+  on('#devPult', () => LIVE.pickCard('pult'));
+  const toPick = () => { show('scr-pick'); LIVE.cards(); };
+  on('#phBack', toPick); on('#tBack', toPick);
+  on('#pBack', () => { if ($('#scr-pult').classList.contains('mode3d')) set3d(false); LIVE.openPHub(); });
+  $$('#phMenu [data-go]').forEach((b) => b.addEventListener('click', () => {
+    if (b.dataset.go === 'cal') LIVE.calOpen('pult'); else if (MODE === 'real') LIVE.openMap(); else openPult();
   }));
-  $('#dRange').addEventListener('input', (e) => {
+  // что видно на карте
+  visSync();
+  $$('[data-vis]').forEach((b) => b.addEventListener('click', () => {
+    VIS[b.dataset.vis] = !VIS[b.dataset.vis]; visSync();
+    try { localStorage.setItem('f1b.vis', JSON.stringify(VIS)); } catch (er) { /* пусто */ }
+    if (MODE === 'real') LIVE.render(); else render();
+  }));
+  on('#btnFull', () => { setFull($('#view3d'), true, V3); });
+  on('#hudX', () => setFull($('#view3d'), false, V3));
+  document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) for (const [el, v] of [[$('#view3d'), V3], [$('#f3d'), F3]]) if (el.classList.contains('full') && v) setFull(el, false, v); });
+  on('#btn3d', () => set3d(!$('#scr-pult').classList.contains('mode3d')));
+  $$('#v3tools [data-v], #v3full [data-v]').forEach((b) => b.addEventListener('click', () => V3.view(b.dataset.v)));
+  $$('#v3tools [data-follow], #v3full [data-follow]').forEach((b) => b.addEventListener('click', () => V3.follow()));
+  $$('.lay').forEach((b) => b.addEventListener('click', () => { setLayer(b.dataset.layer); offEstimate(); }));
+  on('#btnModel', () => { const p = modelPos(); if (!p) { toast(tr('У модели ещё нет места по GPS')); return; } setFollow(true); map.setView(p, Math.max(map.getZoom(), 16.5)); });
+  on('#btnMe', () => { if (!S.me) { toast(tr('Жду GPS телефона')); return; } UI.sheet(''); setFollow(false); map.setView(S.me, Math.max(map.getZoom(), 17)); });
+  on('#btnFit', () => { setFollow(false); fitAll(); });
+  on('#btnGo', () => GUIDE.open()); on('#dial', () => GUIDE.open());
+  on('#gX', () => GUIDE.close()); on('#gCmp', () => GEO.compass());
+
+  on('#handle', () => panelOpen(!$('#sheet').classList.contains('open')));
+  let y0 = null;
+  $('#sheet').addEventListener('touchstart', (e) => { y0 = e.target.closest('.more,input') ? null : e.touches[0].clientY; }, { passive: true });   // список внутри прокручивается сам
+  $('#sheet').addEventListener('touchend', (e) => { if (y0 === null) return; const dy = e.changedTouches[0].clientY - y0; y0 = null; if (Math.abs(dy) > 30 && !$('#scr-pult').classList.contains('mode3d')) panelOpen(dy < 0); });
+  on('#btnCopy', async () => {
+    if (!modelPos()) { toast(tr('У модели ещё нет места по GPS')); return; }
+    try { await navigator.clipboard.writeText($('#rCoord').textContent); toast(tr('Координаты скопированы')); } catch (e) { toast(tr('Скопировать не получилось')); }
+  });
+  on('#btnNav', () => { const p = modelPos(); if (!p) { toast(tr('У модели ещё нет места по GPS')); return; } window.open(`https://www.google.com/maps/dir/?api=1&destination=${p[0].toFixed(6)},${p[1].toFixed(6)}&travelmode=walking`, '_blank'); });
+
+  // демо-полёт
+  on('#dPlay', () => { if (S.sim >= +$('#dRange').max) restartDemo(); setPlay(!S.play); });
+  on('#dSpeed', () => { S.speed = nextSpeed(S.speed); $('#dSpeed').textContent = '×' + S.speed; });
+  on('#dRange', (e) => {
     const t = +e.target.value;
     if (t < S.sim) { S.me = ME0.slice(); S.walk = []; tracks.walk.line.setLatLngs([]); }
     S.sim = t; render();
-  });
+  }, 'input');
 
-  $('#btnOffline').addEventListener('click', () => { $('#offModal').classList.add('show'); offEstimate(); offStore(); });
-  $('#oClose').addEventListener('click', () => $('#offModal').classList.remove('show'));
-  $('#offModal').addEventListener('click', (e) => { if (e.target.id === 'offModal') $('#offModal').classList.remove('show'); });
-  for (const [id, key] of [['#oRad', 'rad'], ['#oZoom', 'z'], ['#oLay', 'lay']]) {
-    $$(id + ' button').forEach((b) => b.addEventListener('click', () => {
-      off[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v;
-      $$(id + ' button').forEach((x) => x.classList.toggle('on', x === b)); offEstimate();
-    }));
-  }
-  $('#oGo').addEventListener('click', offDownload);
-  $('#oClear').addEventListener('click', async (e) => { if (!sure('oclear', 'Удалить карты из памяти', e.currentTarget)) return; await caches.delete(TILE_CACHE); offStore(); toast('Карты удалены из памяти'); });
+  // карта без интернета
+  UI.onOpen.layers = () => { offEstimate(); offStore(); };
+  for (const [id, key] of [['oRad', 'rad'], ['oZoom', 'z'], ['oLay', 'lay']]) $$('#' + id + ' button').forEach((b) => b.addEventListener('click', () => { off[key] = isNaN(+b.dataset.v) ? b.dataset.v : +b.dataset.v; offEstimate(); }));
+  on('#oGo', offDownload);
+  on('#oClear', async (e) => { if (!sure('oclear', e.currentTarget)) return; await caches.delete(TILE_CACHE); offStore(); toast(tr('Карты удалены из памяти')); });
 
-  window.addEventListener('online', netState); window.addEventListener('offline', netState); netState();
-  window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (typeof V3 !== 'undefined' && V3.ready) V3.resize(); });
+  window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (V3.ready) V3.resize(); });
+  UI.on(() => { sureReset(); if (map) { UI.apply($('#map')); if (MODE === 'real') LIVE.render(); else render(); sheetSize(); } if (GUIDE.on) GUIDE.rose(); if (V3.ready) V3.lang(); offEstimate(); offStore(); });
 }
+const nextSpeed = (x) => (x === 1 ? 5 : x === 5 ? 20 : 1);        // скорость показа полёта: 1, 5, 20
 
 bind();
 // запуск - в конце live.js (там выбирается режим)

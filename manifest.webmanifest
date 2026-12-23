@@ -3,7 +3,7 @@
   "short_name": "F1B",
   "start_url": "./",
   "display": "standalone",
-  "background_color": "#0A0D12",
-  "theme_color": "#0A0D12",
+  "background_color": "#0E0E0D",
+  "theme_color": "#0E0E0D",
   "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml" }]
 }

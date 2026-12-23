@@ -5,27 +5,20 @@
 //    всю версию целиком. Хоть один файл не тот или не скачался - остаётся прежняя версия.
 // ОТПЕЧАТКИ пишет tools/app_hash_v1.py - запускать после любой правки приложения.
 // ВАЖНО для iPhone: в fetch() нельзя передавать сам запрос страницы с настройками - только адрес строкой.
-const BUILD = 26;
+const BUILD = 27;
 const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-b' + BUILD;
 const TILE_HOSTS = ['server.arcgisonline.com'];
 /*FILES*/
 const FILES = {
-  'app.css': '2d467332feb08d83',
-  'app.js': 'b85b08bdb6a74300',
+  'app.css': 'e3f0cf6e00848543',
+  'app.js': '7a59684452726b25',
   'icon.svg': '09655604ed70d8b0',
-  'index.html': 'd737ef00c63d1a99',
-  'intro3d.js': '2855202245cc3ade',
-  'lib/fonts/Barlow-400.woff2': '7beb8b39d803c4d2',
-  'lib/fonts/Barlow-500.woff2': '13840c3c5c72ec8c',
-  'lib/fonts/Barlow-600.woff2': '0b5cdc80de5e6a9d',
-  'lib/fonts/Barlow-700.woff2': '32cde4d5dfd83dee',
-  'lib/fonts/BarlowSemiCondensed-500.woff2': 'fb237ab6fd516ec1',
-  'lib/fonts/BarlowSemiCondensed-600.woff2': '36a907aea36e86d4',
-  'lib/fonts/BarlowSemiCondensed-700.woff2': '2372fe3202781a4c',
+  'index.html': '322c0262969dff73',
+  'intro3d.js': '5fb1b12d8fe197ae',
   'lib/fonts/ScienceGothic-cyrillic.woff2': '24dae38611f5e368',
   'lib/fonts/ScienceGothic-latin.woff2': '390c055a4a350be4',
   'lib/fonts/ScienceGothic-OFL.txt': '458d52d8460dc5cb',
-  'lib/fonts.css': '122fe0f17962ac70',
+  'lib/fonts.css': '297bdd25992f00e1',
   'lib/images/layers-2x.png': 'c8f093e357984b75',
   'lib/images/layers.png': '17b7a9568cb08e00',
   'lib/images/marker-icon-2x.png': '9955d09eaef81ccc',
@@ -40,12 +33,13 @@ const FILES = {
   'lib/LineSegmentsGeometry.js': '03f1c34a034a815c',
   'lib/OrbitControls.js': '02bb4ade710f3e60',
   'lib/three.min.js': '9274bbcec8d96168',
-  'live.js': 'baa17cae06472fec',
-  'manifest.webmanifest': '28ba5fed5d003b6e',
+  'live.js': '704710652c920344',
+  'manifest.webmanifest': 'dbfb2a6e0bf1d972',
   'screens.css': 'a5d92f46c9a5d193',
-  'screens.js': 'fb185484d05dee4d',
-  'timer.js': '754b7e8fcc289827',
-  'view3d.js': 'd03b5e877693c5d8',
+  'screens.js': 'e8b38e8b82a29aad',
+  'timer.js': '99cd1abf716b0786',
+  'ui.js': 'dfb4fc63f8931321',
+  'view3d.js': '6b4a66105564613f',
 };
 /*END*/
 const urlOf = (f) => new URL(f, self.registration.scope).href;
