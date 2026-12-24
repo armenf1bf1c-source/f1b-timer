@@ -43,7 +43,7 @@ const DEMO_FL = [
   { no: 12, date: '2026-12-14T15:03', o: { wTo: 30, wS: 1.1, therm: 1.6, h0: 300, top: 101, t0: 21 } },
   { no: 11, date: '2026-12-14T13:47', o: { wTo: 95, wS: 3.4, therm: 0.0, h0: 40, top: 88, dt: 150, t0: 20 } },
 ];
-let FL = load('f1b.flights', []);                     // открытые из файлов
+let FL = [];                     // скачанные и открытые из файлов; хранит их flights.js (FS)
 const demoCache = {};
 function getFlight(f) {
   if (f.pts) return f;
@@ -82,41 +82,6 @@ function fmtDate(iso) {
   const d = new Date(iso), M = tr('янв фев мар апр мая июн июл авг сен окт ноя дек').split(' ');
   return `${d.getDate()} ${M[d.getMonth()]}, ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
-function allFlights() { return realTimer() ? FL : [...FL, ...DEMO_FL]; }   // демо-полёты - только в демо
-function renderFlights() {
-  const L = allFlights();
-  $('#fEmpty').hidden = !!L.length; $('#fList').hidden = !L.length;
-  $('#fList').innerHTML = L.map((f, k) => {
-    const F = getFlight(f), st = stats(F), mark = F.isNew ? tr('новый') : F.file && F.src !== 'timer' ? tr('файл') : '';
-    return `<button type="button" class="fl" data-k="${k}"><span><b>${tr('№')} ${F.no}${mark ? ` <small class="new">${mark}</small>` : ''}</b><small>${fmtDate(F.date)}</small></span><canvas></canvas><span><b class="t thin">${fmtTime(st.dur)}</b><small>${Math.round(st.top.alt)} ${tr('м')}</small></span></button>`;
-  }).join('');
-  $$('#fList .fl').forEach((b) => {
-    spark(b.querySelector('canvas'), getFlight(L[+b.dataset.k]));
-    b.addEventListener('click', () => openFlight(getFlight(L[+b.dataset.k])));
-  });
-}
-function openFlights() { show('scr-flights'); renderFlights(); dlCard(); }
-// ---- удалить полёт: держать на нём палец, потом «Удалить».
-// Из памяти таймера полёт не стирается, поэтому номера удалённых помним (GONE) - иначе он снова придёт как новый.
-const GONE = load('f1b.gone', {});                    // {номер таймера: [номера полётов]}
-const demoNew = () => DEMO_FL.some((f) => f.isNew);
-let delF = null;
-function delAsk(f) {
-  const F = getFlight(f), st = stats(F); delF = f;
-  UI.text($('#delT'), tr('Полёт № {n}', { n: F.no })); UI.text($('#delS'), tr('{d}. Полёт {t}, {a} м', { d: fmtDate(F.date), t: fmtTime(st.dur), a: Math.round(st.top.alt) }));
-  UI.sheet('del');
-}
-function delFlight(f) {
-  const k = DEMO_FL.indexOf(f);
-  if (k >= 0) DEMO_FL.splice(k, 1);                   // демо-полёт: вернётся, когда приложение откроют снова
-  else {
-    if (f.src === 'timer') { GONE[f.tid] = [...new Set([...(GONE[f.tid] || []), f.no])]; save('f1b.gone', GONE); }
-    FL = FL.filter((x) => x !== f); save('f1b.flights', FL);
-    if (!FL.some((x) => x.no === f.no)) localStorage.removeItem('f1b.note.' + f.no);
-  }
-  renderFlights(); if (!DL.busy && !realTimer()) dlCard();
-}
-
 // ---- CSV из таймера (tools/get_flight_v1.ps1) -> полёт
 function parseCsv(text, name) {
   const lines = text.trim().split(/\r?\n/);
@@ -188,11 +153,14 @@ async function dlCard() {
     if (demoNew()) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: 1 }), `106 ${tr('КБ')}`, dlDemo); else dlView('', 'check', tr('Всё скачано'));
     return;
   }
+  if (!FS.done) { dlView('is-conn', 'wait', tr('Читаю полёты')); return; }   // дочитаем - вызовут снова
+  if (FS.bad) { dlView('is-no', 'warn', tr('Прочитать ещё раз'), tr('Память телефона не отвечает'), () => FS.again()); return; }
   const l = LIVE.L.timer;
   if (l.state === 'off') { DL.list = []; dlView('is-off', 'plug', tr('Подключить'), tr('Таймер не подключён'), () => LIVE.pickCard('timer', false, true)); return; }
   if (l.state !== 'on') { dlView('is-conn', 'wait', tr('Подключаюсь')); return; }
   dlView('is-conn', 'wait', tr('Спрашиваю таймер'));
   try {
+    await FS.ready; if (FS.bad) { dlCard(); return; }
     const { r } = await l.send('flist');
     if (/^flist no/.test(r)) { dlView('is-bad', 'wait', tr('Таймер в полёте'), tr('Скачать можно после посадки'), dlCard); return; }
     const all = r.replace(/^flist\s*/, '').split(',').filter(Boolean).map((x) => { const [n, b] = x.split(':').map(Number); return { n, b }; });
@@ -229,11 +197,10 @@ async function dlRun() {
         dlBar(Math.min(done, total), total);
       }
       const F = parseBin(buf.buffer, x.n, l.short);
-      if (F) { FL = [F, ...FL.filter((f) => !(f.src === 'timer' && f.tid === F.tid && f.no === F.no))]; last = F; }
+      if (F) { const was = FL.filter((f) => f.src === 'timer' && f.tid === F.tid && f.no === F.no); await FS.put([F], was); FL = [F, ...FL.filter((f) => !was.includes(f))]; last = F; FS.sort(); }   // каждый полёт сразу в память: обрыв связи его не потеряет
     }
     if (!last) bad = tr('Записи пустые');
   } catch (e) { bad = UI.why(e.message); fly = e.message === 'в полёте'; }
-  if (last) save('f1b.flights', FL);
   DL.busy = false; renderFlights();
   if (bad && !fly && l.state === 'on') dlView('is-no', 'warn', tr('Скачать ещё раз'), tr('Прервалось: {e}', { e: bad }), dlRun); else dlCard();
 }
@@ -345,7 +312,7 @@ function renderSum() {
     + (st.sats !== undefined ? m('GPS', st.sats, tr('спутн.')) : ''));
 }
 function flightTexts() {                              // всё, что зависит от языка
-  const F = FD.F; UI.text($('#fdTitle'), tr('Полёт № {n}', { n: F.no })); UI.text($('#fdDate'), fmtDate(F.date) + (F.file && F.src !== 'timer' ? ', ' + F.file : ''));
+  const F = FD.F; UI.text($('#fdTitle'), tr('Полёт № {n}', { n: F.no })); UI.text($('#fdDate'), fmtDate(F.date).replace(',', ' ' + new Date(F.date).getFullYear() + ',') + (F.file && F.src !== 'timer' ? ', ' + F.file : ''));
   UI.html($('#fKinds'), CH.map((c, i) => `<button type="button" data-kind="${i}">${tr(c.t)}</button>`).join('')); chartKind(FD.kind);
   renderSum(); renderNow();
 }
@@ -381,25 +348,15 @@ let fLast = performance.now();
   $$('.back-t').forEach((b) => b.addEventListener('click', backToTimer));
   const full = (v) => { if (!F3) return; setFull($('#f3d'), v, F3); renderNow(); };
   on('#f3dFull', () => full(!$('#f3d').classList.contains('full'))); on('#fHudX', () => full(false));
-  on('#fdBack', () => { if ($('#f3d').classList.contains('full')) full(false); setFPlay(false); if (F3) F3.on = false; openFlights(); });
+  on('#fdBack', () => { if ($('#f3d').classList.contains('full')) full(false); setFPlay(false); if (F3) F3.on = false; flightsBack(); });
   // полёты
-  // держать палец 0,5 с на полёте - окно «Удалить». Список поехал или палец сдвинулся - не считаем.
-  const hold = { t: 0, x: 0, y: 0, down: false, done: false, eat: 0 }, stop = () => clearTimeout(hold.t);
-  const at = (e) => { const b = e.target.closest('.fl'); return b && allFlights()[+b.dataset.k]; };   // полёт под пальцем - сразу при касании: список может обновиться
-  const ask = (f) => { if (f) { hold.done = hold.down; delAsk(f); } };
-  on('#fList', (e) => { stop(); hold.done = false; if (e.button || !e.isPrimary) return; const f = at(e); Object.assign(hold, { x: e.clientX, y: e.clientY, down: true, t: setTimeout(() => ask(f), 500) }); }, 'pointerdown');
-  on('#fList', (e) => { if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) stop(); }, 'pointermove');
-  on('#fList', (e) => { e.preventDefault(); stop(); if (!hold.done) ask(at(e)); }, 'contextmenu');
-  ['pointerup', 'pointercancel'].forEach((n) => document.addEventListener(n, () => { stop(); hold.down = false; if (hold.done) { hold.done = false; hold.eat = Date.now() + 350; } }));
-  document.addEventListener('click', (e) => { if (Date.now() < hold.eat) { hold.eat = 0; e.stopPropagation(); e.preventDefault(); } }, true);   // отпустил палец - это не нажатие
-  on('#delGo', () => { const f = delF; delF = null; UI.sheet(''); if (f) delFlight(f); });
   on('#fDl', () => DL.act && DL.act());
   on('#fFile', async (e) => {
     const f = e.target.files[0]; if (!f) return;
     const F = parseCsv(await f.text(), f.name);
     e.target.value = '';
     if (!F) { toast(tr('Не понял файл. Нужна запись полёта CSV')); return; }
-    FL = [F, ...FL.filter((x) => x.file !== F.file)]; save('f1b.flights', FL); renderFlights(); openFlight(F);
+    await FS.ready; const was = FL.filter((x) => x.file === F.file); if (was[0]) { F.dir = was[0].dir; F.date = was[0].date; } FL = [F, ...FL.filter((x) => !was.includes(x))]; FS.sort(); FS.put([F], was).catch(fsFail); renderFlights(); openFlight(F);
   }, 'change');
   const play = () => { const P = FD.F.pts; if (FD.t >= P[P.length - 1].t) setFT(P[0].t); setFPlay(!FD.play); };
   on('#fpPlay', play); on('#fhPlay', play);

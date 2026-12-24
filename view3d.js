@@ -27,9 +27,9 @@ function loadThree() {
 function make3D(o) {
   const V = { on: false, ready: false };
   const COLS = Object.fromEntries(Object.entries(TRACK).map(([k, c]) => [k, parseInt(c.slice(1), 16)]));
-  let renderer, scene, camera, controls, model, trk, dtMark, phone, pin, selMark, modelLine, modelRing, ground = [];
+  let renderer, scene, camera, controls, model, plane, trk, dtMark, phone, pin, selMark, modelLine, modelRing, ground = [];
   let pickPts = [], sel = null, card = null, lineMats = [];
-  let builtIdx = -2, lastBuild = 0, follow = false, prevModel = null, center = null, span = 400, origin = null;
+  let builtIdx = -2, lastBuild = 0, follow = false, pose = '', prevModel = null, center = null, span = 400, origin = null;
   const lbl = {};
   const toV = (lat, lon, y = 0) => new THREE.Vector3((lon - origin[1]) * 111320 * Math.cos(origin[0] * D2R), y, -(lat - origin[0]) * 111320);
   const phaseKey = (p) => (p.phase === 'landed' || p.phase === 'ground' ? 'dt' : p.phase);
@@ -146,7 +146,7 @@ function make3D(o) {
     lbl.start.pos.set(pin.position.x, pin.scale.y * 40, pin.position.z);
     if (phone.visible) lbl.me.pos.copy(phone.position).y -= phone.scale.y * 4;
     if (dtMark.visible) lbl.dt.pos.copy(dtMark.position).y += dtMark.scale.y * 8;
-    const mk = mPerPx(camera.position.distanceTo(model.position)) * 44 / 8;   // размах модели - 44 точки
+    const mk = mPerPx(camera.position.distanceTo(model.position)) * 64 / 8;   // размах модели - 64 точки
     model.scale.setScalar(mk); modelRing.scale.setScalar(mk);
     lbl.alt.pos.copy(model.position).y += mk * 2;
   }
@@ -154,12 +154,7 @@ function make3D(o) {
   // ---------------------------- модель F1B (размах ×4 - иначе не видно) ----
   function buildModel() {
     model = new THREE.Group();
-    const y = new THREE.MeshLambertMaterial({ color: 0xFFC928, emissive: 0x3a2c00 });
-    const d = new THREE.MeshLambertMaterial({ color: 0xF4F2EC });
-    const fus = new THREE.Mesh(new THREE.BoxGeometry(0.35, 0.35, 5.2), d); fus.position.z = 0.6; model.add(fus);
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(8, 0.14, 0.9), y); wing.position.set(0, 0.2, -0.6); model.add(wing);
-    const stab = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.1, 0.55), y); stab.position.set(0, 0.25, 3.0); model.add(stab);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.9, 0.5), y); fin.position.set(0, 0.6, 3.0); model.add(fin);
+    plane = F1B3D.plane(THREE, true); plane.scale.setScalar(8 / 1740); plane.position.z = -0.7; model.add(plane);   // та же модель, что в калибровке
     model.rotation.order = 'YXZ';
     scene.add(model);
     modelLine = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]),
@@ -320,6 +315,7 @@ function make3D(o) {
     if (!s || !s.lat) return;
     const m = toV(s.lat, s.lon, Math.max(0.6, s.alt) + 0.4);
     model.position.copy(m);
+    if (pose !== s.phase) { pose = s.phase; plane.userData.prop(pose === 'climb' ? 'fly' : 'fold'); plane.userData.dt(pose === 'dt' || pose === 'landed'); }   // винт раскрыт в наборе, стабилизатор поднят в DT
     model.rotation.y = -s.hdg * D2R;
     if (s.roll !== undefined) { model.rotation.z = -s.roll * D2R; model.rotation.x = s.pitch * D2R; }   // из записи датчика
     else {

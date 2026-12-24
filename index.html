@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0E0E0D">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="30">
+<meta name="f1b-build" content="31">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -41,10 +41,11 @@
 </script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg">
+<link rel="preload" as="image" href="img/f1b_fly.webp">
 <link rel="stylesheet" href="lib/fonts.css">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="screens.css?v=30">
-<link rel="stylesheet" href="app.css?v=30">
+<link rel="stylesheet" href="screens.css?v=31">
+<link rel="stylesheet" href="app.css?v=31">
 </head>
 <body>
 <!-- Разметка всех экранов. data-i - текст (ui.js переводит), data-ia - подпись для кнопки без слов,
@@ -70,13 +71,13 @@
       <button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
     <div><div class="state thin" id="tState"></div><div class="state-s" id="tSub"></div></div>
     <div class="facts" id="tFacts"><div><b></b><span></span></div><div><b></b><span></span></div><div><b></b><span></span></div></div>
-    <span class="grow"></span>
+    <div class="grow pic hero" data-draw="model"></div>
     <nav class="nav" id="tMenu">
-      <button type="button" data-go="scr-prog"><span data-i="Программа"></span><small id="tmDt"></small><svg data-ic="fwd" data-s="20"></svg></button>
-      <button type="button" data-go="scr-servo"><span data-i="Серво"></span><small data-i="углы"></small><svg data-ic="fwd" data-s="20"></svg></button>
-      <button type="button" data-go="scr-flights"><span data-i="Полёты"></span><small id="tmFl"></small><svg data-ic="fwd" data-s="20"></svg></button>
-      <button type="button" data-go="cal"><span data-i="Компас и горизонт"></span><svg data-ic="fwd" data-s="20"></svg></button>
-      <button type="button" data-go="scr-signals"><span data-i="Звук и блинкер"></span><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="scr-prog" class="first"><svg data-ic="prog" data-s="26"></svg><span data-i="Программа"></span><small id="tmDt"></small><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="scr-servo"><svg data-ic="servo" data-s="26"></svg><span data-i="Серво"></span><small data-i="углы"></small><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="scr-flights"><svg data-ic="list" data-s="26"></svg><span data-i="Полёты"></span><small id="tmFl"></small><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="cal"><svg data-ic="comp" data-s="26"></svg><span data-i="Компас и горизонт"></span><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="scr-signals" class="last"><svg data-ic="bell" data-s="26"></svg><span data-i="Звук и блинкер"></span><svg data-ic="fwd" data-s="20"></svg></button>
     </nav>
     <div class="reply" id="tReply" aria-live="polite"></div>
     <div class="two"><button type="button" class="btn" id="tBeep" data-i="Пискнуть"></button><button type="button" class="btn" id="tPing" data-i="Проверить связь"></button></div>
@@ -90,7 +91,7 @@
     <div class="facts" id="phFacts"><div><b></b><span></span></div><div><b></b><span></span></div><div><b></b><span></span></div></div>
     <div class="grow pic" data-draw="pult"></div>
     <nav class="nav" id="phMenu">
-      <button type="button" data-go="cal"><span data-i="Компас пульта"></span><svg data-ic="fwd" data-s="20"></svg></button>
+      <button type="button" data-go="cal" class="first last"><svg data-ic="comp" data-s="26"></svg><span data-i="Компас пульта"></span><svg data-ic="fwd" data-s="20"></svg></button>
       <button type="button" class="btn main go-btn" data-go="map" data-i="Карта: найти модель"></button>
     </nav>
   </main></section>
@@ -100,12 +101,10 @@
     <header class="head"><button type="button" class="icon-btn back" id="cBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><div><h1 id="cTitle"></h1><span class="sub" id="cSub"></span></div><span class="grow"></span>
       <button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
     <div class="tabs steps" id="cTabs"><button type="button" data-step="0" data-i="1. Калибровка"></button><button type="button" data-step="1" data-i="2. Сверить"></button><button type="button" data-step="2" data-i="3. Горизонт"></button></div>
-    <div class="step" data-step-body="0"><div class="stage"><div class="spin"><span data-k="timer" data-draw="model"></span><span data-k="pult" data-draw="pult"></span></div></div>
-      <div class="say" id="cMsg1" aria-live="polite"></div><div class="pct thin"><span id="cPct"></span><small> %</small></div><div class="bar"><i id="cBar"></i></div></div>
-    <div class="step" data-step-body="1"><div class="stage" id="cAlign"></div>
-      <div class="say" id="cMsg2" aria-live="polite"></div><div class="pair"><div><b class="thin" id="cPh"></b><span data-i="телефон"></span></div><div><b class="thin" id="cBd"></b><span id="cBdN"></span></div></div></div>
-    <div class="step" data-step-body="2"><div class="stage"><svg viewBox="-170 -110 340 220" class="draw"><path d="M-160 0H160" class="far-line"/><g id="hzRot"><path d="M-146-16L-88 0H88L146-16M-9 0a9 9 0 1 0 18 0a9 9 0 1 0-18 0M0-9V-34M-26 22H26M0 9V22" stroke-width="2.2"/></g></svg></div>
-      <div class="say" id="hzTxt" aria-live="polite"></div><div class="pair"><div><b class="thin" id="hzP"></b><span data-i="тангаж"></span></div><div><b class="thin" id="hzR"></b><span data-i="крен"></span></div></div></div>
+    <div class="stage" id="cStage"><div class="pic"></div><i class="hz-line"></i></div>
+    <div class="step" data-step-body="0"><div class="say" id="cMsg1" aria-live="polite"></div><div class="pct thin"><span id="cPct"></span><small> %</small></div><div class="bar"><i id="cBar"></i></div></div>
+    <div class="step" data-step-body="1"><div class="say" id="cMsg2" aria-live="polite"></div><div class="pair"><div><b class="thin" id="cPh"></b><span data-i="телефон"></span></div><div><b class="thin" id="cBd"></b><span id="cBdN"></span></div></div></div>
+    <div class="step" data-step-body="2"><div class="say" id="hzTxt" aria-live="polite"></div><div class="pair"><div><b class="thin" id="hzP"></b><span data-i="тангаж"></span></div><div><b class="thin" id="hzR"></b><span data-i="крен"></span></div></div></div>
     <button type="button" class="btn main go-btn" id="cBtn"></button>
     <button type="button" class="btn plain" id="hzReset" data-i="Сбросить горизонт" hidden></button>
   </main></section>
@@ -117,19 +116,34 @@
 
   <!-- ===================== ПОЛЁТЫ ===================== -->
   <section id="scr-flights" class="screen"><main class="phone">
-    <header class="head"><button type="button" class="icon-btn back back-t" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><div><h1 data-i="Полёты"></h1></div><span class="grow"></span>
-      <label class="model-btn file"><span data-i="Открыть файл"></span><input type="file" id="fFile" accept=".csv,text/csv"></label>
-      <button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
+    <header class="head no-sel"><button type="button" class="icon-btn back back-t" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><div><h1 data-i="Полёты"></h1></div><span class="grow"></span>
+      <button type="button" class="model-btn do-sel" data-i="Выбрать"></button><button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
+    <header class="head on-sel"><button type="button" class="model-btn sel-x" data-i="Отмена"></button><span class="grow"></span><b class="sel-n" aria-live="polite"></b><span class="grow"></span><button type="button" class="model-btn sel-all"></button></header>
     <div class="scroll" id="fList"></div>
+    <p class="hint f-wait" id="fWait" hidden></p>
     <div class="empty" id="fEmpty" hidden><div class="pic" data-draw="model"></div><b data-i="Полётов пока нет"></b><span data-i="Таймер запишет полёт сам, от старта до посадки"></span></div>
-    <button type="button" class="send" id="fDl"><span class="bar" id="fBar"></span><svg data-ic="down" data-s="22" data-w="1.75"></svg><span class="txt"><b></b><small></small></span></button>
+    <div class="two no-sel"><label class="btn file"><svg data-ic="file" data-s="22"></svg><span data-i="Открыть файл"></span><input type="file" id="fFile" accept=".csv,text/csv"></label><button type="button" class="btn" id="fNew"><svg data-ic="dir" data-s="22"></svg><span data-i="Новая папка"></span></button></div>
+    <button type="button" class="send no-sel" id="fDl"><span class="bar" id="fBar"></span><svg data-ic="down" data-s="22" data-w="1.75"></svg><span class="txt"><b></b><small></small></span></button>
+    <div class="two acts"><button type="button" class="btn act-dir"><svg data-ic="dir" data-s="22"></svg><span data-i="В папку"></span></button><button type="button" class="btn rd act-del"><svg data-ic="bin" data-s="22"></svg><span data-i="Удалить"></span></button></div>
+  </main></section>
+
+  <!-- ===================== ПАПКА С ПОЛЁТАМИ ===================== -->
+  <section id="scr-dir" class="screen"><main class="phone">
+    <header class="head no-sel"><button type="button" class="icon-btn back" id="dBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><span class="grow"></span>
+      <button type="button" class="model-btn do-sel" data-i="Выбрать"></button><button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
+    <div class="dhd"><div><h1 id="dTitle"></h1><span id="dSub"></span></div><button type="button" class="icon-btn no-sel" id="dEdit" data-ia="Изменить папку"><svg data-ic="edit" data-s="24"></svg></button></div>
+    <header class="head on-sel"><button type="button" class="model-btn sel-x" data-i="Отмена"></button><span class="grow"></span><b class="sel-n" aria-live="polite"></b><span class="grow"></span><button type="button" class="model-btn sel-all"></button></header>
+    <div class="scroll" id="dList"></div>
+    <p class="hint f-wait" hidden></p>
+    <div class="empty" id="dEmpty" hidden><svg data-ic="dir" data-s="64" data-w="1"></svg><b data-i="В папке пусто"></b></div>
+    <div class="two acts"><button type="button" class="btn act-dir"><svg data-ic="dir" data-s="22"></svg><span data-i="В папку"></span></button><button type="button" class="btn rd act-del"><svg data-ic="bin" data-s="22"></svg><span data-i="Удалить"></span></button></div>
   </main></section>
 
   <!-- ===================== РАЗБОР ПОЛЁТА ===================== -->
   <section id="scr-flight" class="screen"><main class="phone">
     <header class="head"><button type="button" class="icon-btn back" id="fdBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><div class="ttl"><h1 id="fdTitle"></h1><span class="sub" id="fdDate"></span></div><span class="grow"></span>
       <button type="button" class="icon-btn end" data-sheet="set" data-ia="Настройки"><svg data-ic="set" data-s="26"></svg></button></header>
-    <div class="f3d" id="f3d"><div class="v3labels" id="f3dLabels"></div><div class="v3msg" id="f3dMsg"></div>
+    <div class="f3d" id="f3d"><i class="edge"></i><div class="v3labels" id="f3dLabels"></div><div class="v3msg" id="f3dMsg"></div>
       <div class="hud" id="fHud"><div class="hud-row"><span class="thin" id="fhTime"></span><span id="fhTitle"></span><span class="grow"></span><button type="button" class="chip" id="fhPlay" data-ia="Проиграть полёт"><svg data-ic="play"></svg></button><button type="button" class="chip" id="fHudX" data-ia="Выйти из полного экрана"><svg data-ic="small"></svg></button></div><div class="hud-grid" id="fhGrid"></div></div>
       <div class="tools" id="f3dTools"><button type="button" class="chip" data-v="tilt" data-i="Сбоку"></button><button type="button" class="chip" data-v="top" data-i="Сверху"></button><button type="button" class="chip" data-follow data-i="Следить"></button><span class="grow"></span><button type="button" class="chip" id="f3dFull" data-ia="На весь экран"><svg data-ic="full" data-s="22"></svg></button></div></div>
     <div class="play"><button type="button" class="go" id="fpPlay" data-ia="Проиграть полёт"><svg data-ic="play"></svg></button><input type="range" id="fpRange" min="0" max="1" step="0.1" value="0" data-ia="Время полёта"><button type="button" class="x" id="fpSpeed" data-ia="Скорость показа">×5</button></div>
@@ -148,7 +162,7 @@
     <div id="view3d"><div class="v3labels" id="v3labels"></div><div class="v3msg" id="v3msg"></div>
       <div class="hud" id="hud"><div class="hud-row"><span class="thin" id="hTime"></span><span id="hState"></span><span class="mut" id="hDt"></span><span class="grow"></span><button type="button" class="chip" id="hudX" data-ia="Выйти из полного экрана"><svg data-ic="small"></svg></button></div><div class="hud-grid" id="hGrid"></div></div>
       <div class="tools" id="v3full"><button type="button" class="chip" data-v="tilt" data-i="Сбоку"></button><button type="button" class="chip" data-v="top" data-i="Сверху"></button><button type="button" class="chip" data-follow data-i="Следить"></button></div></div>
-    <header class="mtop"><div class="r"><button type="button" class="icon-btn back" id="pBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><span class="thin" id="flTime"></span><span class="two-l"><span id="flState"></span><span class="mut" id="flDt"></span></span><span class="grow"></span><span class="bat"><span id="bPt"></span><span id="bTt"></span></span></div><div class="bar"><i id="flBar"></i></div></header>
+    <i class="edge"></i><header class="mtop"><div class="r"><button type="button" class="icon-btn back" id="pBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><span class="thin" id="flTime"></span><span class="two-l"><span id="flState"></span><span class="mut" id="flDt"></span></span><span class="grow"></span><span class="bat"><span id="bPt"></span><span id="bTt"></span></span></div><div class="bar"><i id="flBar"></i></div></header>
     <div class="mmsg" id="mmsg" role="status" hidden></div>
     <div class="mside"><button type="button" class="chip" id="btn3d">3D</button><button type="button" class="chip" id="btnFull" data-ia="На весь экран"><svg data-ic="full"></svg></button><button type="button" class="chip" id="btnLayers" data-sheet="layers" data-ia="Карта и слои"><svg data-ic="layers"></svg></button><button type="button" class="chip" id="btnFit" data-ia="Показать всё"><svg data-ic="all"></svg></button><button type="button" class="chip" id="btnModel" data-ia="Следить за моделью" hidden><svg data-ic="aim"></svg></button></div>
     <div class="mshow"><button type="button" class="chip" role="switch" data-vis="model" data-ia="Модель на карте"><svg data-ic="plane" data-s="28"></svg></button><button type="button" class="chip" role="switch" data-vis="pult" data-ia="Пульт на карте"><svg data-ic="pult" data-s="28"></svg></button></div>
@@ -197,7 +211,13 @@
     <div class="sheet-bg" id="sh-ids" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Мои номера"></h2><p data-i="Номер написан на плате. Телефон ищет только платы с твоими номерами"></p>
       <div id="idChips"></div><div class="name-row"><input class="field" id="idIn" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="0T000" data-ia="Новый номер"><button type="button" class="btn main" id="idAdd" data-i="Добавить"></button></div>
       <button type="button" class="btn" id="btAll2" data-i="Плата не нашлась? Показать все"></button><p id="btDiag"></p><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
-    <div class="sheet-bg" id="sh-del" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 id="delT"></h2><p id="delS"></p><p data-i="Полёт удалится из телефона, вернуть его нельзя"></p><button type="button" class="btn rd" id="delGo" data-i="Удалить"></button><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
+    <div class="sheet-bg" id="sh-del" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 id="delT"></h2><p id="delS"></p><div class="two" id="delMore"><button type="button" class="btn" id="delSel" data-i="Выбрать несколько"></button><button type="button" class="btn" id="delDir" data-i="В папку"></button></div><p id="delW"></p><button type="button" class="btn rd" id="delGo" data-i="Удалить"></button><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
+    <div class="sheet-bg" id="sh-to" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 id="toT"></h2><div id="toList"></div><button type="button" class="btn" id="toNew"><svg data-ic="dir" data-s="22"></svg><span data-i="Новая папка"></span></button><button type="button" class="btn" id="toOut" data-i="Убрать из папки" hidden></button><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
+    <div class="sheet-bg" id="sh-dired" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 id="deT"></h2>
+      <label class="lab"><span data-i="Название"></span><input class="field" id="deName" type="text" maxlength="40" autocomplete="off" data-ip="Например, полёты 10 октября"></label>
+      <label class="lab"><span data-i="Дата"></span><input class="field" id="deDate" type="date"></label>
+      <label class="lab"><span data-i="Место"></span><input class="field" id="dePlace" type="text" maxlength="40" autocomplete="off" data-ip="Аэродром, город"></label>
+      <button type="button" class="btn main" id="deGo"></button><p id="deNote" data-i="Если убрать папку, полёты останутся"></p><button type="button" class="btn rd" id="deDel" data-i="Убрать папку"></button><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
     <div class="sheet-bg" id="sh-pair" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Связь пульта и таймера"></h2><p data-i="Чужие платы не слышно. DT и +1 минута уходят только выбранному таймеру"></p><div id="pairBox"></div><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
     <div class="sheet-bg" id="sh-layers" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Карта"></h2>
       <div class="opts" id="lays"><button type="button" class="lay" data-layer="sat" data-i="Спутник"></button><button type="button" class="lay" data-layer="dark" data-i="Схема"></button></div>
@@ -218,12 +238,15 @@
   <main class="phone bare cover" id="splash"><canvas id="splashCv"></canvas><div class="sp"><div class="word">LOLIT</div><div class="mut" data-i="F1B, таймер"></div></div></main>
 </div>
 <script src="lib/leaflet.js"></script>
-<script src="ui.js?v=30"></script>
-<script src="intro3d.js?v=30"></script>
-<script src="app.js?v=30"></script>
-<script src="view3d.js?v=30"></script>
-<script src="timer.js?v=30"></script>
-<script src="screens.js?v=30"></script>
-<script src="live.js?v=30"></script>
+<script src="ui.js?v=31"></script>
+<script src="f1b3d.js?v=31"></script>
+<script src="intro3d.js?v=31"></script>
+<script src="app.js?v=31"></script>
+<script src="view3d.js?v=31"></script>
+<script src="timer.js?v=31"></script>
+<script src="flights.js?v=31"></script>
+<script src="screens.js?v=31"></script>
+<script src="live.js?v=31"></script>
+<script src="nav.js?v=31"></script>
 </body>
 </html>

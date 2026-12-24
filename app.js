@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 30;
+const BUILD = 31;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -25,7 +25,6 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 
 // Модель сверху (нос вверх) для карты: жёлтая с тёмной обводкой, видно на любом снимке
-const PLANE_SVG = `<svg viewBox="-160 -100 320 200" stroke-linejoin="round" stroke-linecap="round"><g transform="scale(1.02)"><g fill="#FFC928" stroke="#0E0E0D" stroke-width="22">${UI.PLANE}</g><g fill="#FFC928" stroke="#FFC928" stroke-width="7">${UI.PLANE}</g></g></svg>`;
 
 // ---------------------------- география -------------------------------------
 const D2R = Math.PI / 180;
@@ -103,7 +102,13 @@ const PHASE = {
 const TRACK = { climb: '#FFC928', glide: '#7CE0B0', dt: '#FF7A66' };   // линия полёта поверх снимка (карта и 3D)
 
 // ---------------------------- экраны ----------------------------------------
-function show(id) { $$('.screen').forEach((s) => s.classList.toggle('active', s.id === id)); }
+// переход: вглубь экран въезжает справа, назад - слева. SW.quiet - назад свайпом, экран уже на месте
+const SW = { quiet: false, deep: { 'scr-pick': 0, 'scr-timer': 1, 'scr-phub': 1, 'scr-dir': 3, 'scr-flight': 4 } };
+function show(id) {
+  const was = $('.screen.active'), D = (k) => SW.deep[k] ?? 2, el = $('#' + id);
+  $$('.screen').forEach((s) => { s.classList.toggle('active', s.id === id); s.classList.remove('go-in', 'go-out'); });
+  if (was && was !== el && !SW.quiet) { el.classList.add(D(id) >= D(was.id) ? 'go-in' : 'go-out'); el.addEventListener('animationend', (e) => { if (e.target === el) el.classList.remove('go-in', 'go-out'); }, { once: true }); }
+}
 const isOn = (id) => $('#' + id).classList.contains('active');
 
 // ============================================================================
@@ -169,7 +174,7 @@ function sure(key, el) {
 }
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  t.style.setProperty('--toast-b', (isOn('scr-pult') && $('#guide').hidden ? $('#sheet').offsetHeight + ($('.mshow').offsetHeight ? 80 : 12) : 92) + 'px');   // не закрывать главную кнопку и кнопки карты
+  t.style.setProperty('--toast-b', (isOn('scr-pult') && $('#guide').hidden ? $('#sheet').offsetHeight + ($('.mshow').offsetHeight ? 80 : 12) : isOn('scr-flights') && !$('#scr-flights').classList.contains('sel') ? 154 : 92) + 'px');   // не закрывать главную кнопку и кнопки карты
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
@@ -211,7 +216,7 @@ function initMap() {
   mk.start = L.marker(FIELD, { icon: pin('Старт', ''), interactive: false }).addTo(map);
   mk.dt = L.marker(FIELD, { icon: pin('DT', 'dt'), interactive: false });
   mk.me = L.marker(S.me || FIELD, { icon: divIcon('<div class="mk-me"><div class="mk-cone"></div><div class="mk-dot"></div></div>', '', [80, 80]), interactive: false, zIndexOffset: 500 }).addTo(map);
-  mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + PLANE_SVG + '</div></div>', '', [60, 60]), zIndexOffset: 1000 }).addTo(map);
+  mk.model = L.marker(FIELD, { icon: divIcon('<div class="mk-wrap"><div class="mk-landed"></div><div class="mk-plane">' + '<img src="img/f1b_top.webp" alt="" draggable="false">' + '</div></div>', '', [60, 60]), zIndexOffset: 1000 }).addTo(map);
   mk.model.on('click', () => panelOpen(true));
   mk.pult = L.marker(FIELD, { icon: divIcon(`<div class="mk-pult"><svg viewBox="-60 -76 120 152">${UI.PULT}</svg></div>`, '', [40, 40]), interactive: false, zIndexOffset: 800 });
   map.on('dragstart', () => setFollow(false));

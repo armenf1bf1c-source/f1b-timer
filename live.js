@@ -610,14 +610,14 @@ const LIVE = {
   calOpen(k) {
     Object.assign(this, { calK: k, calRun: false, calEnd: '', calWait: 0, sync: null, hz: '' });
     const t = k === 'timer';
-    $$('.spin [data-k]').forEach((e) => e.classList.toggle('on', e.dataset.k === k));
-    $('#cAlign').innerHTML = UI.DRAW[t ? 'alignTimer' : 'alignPult']; $('[data-step="2"]').hidden = !t;
+    UI.html($('#cStage .pic'), UI.DRAW[t ? 'model' : 'pult']); $('[data-step="2"]').hidden = !t;
     show('scr-cal'); this.calGoto(0);
   },
-  calClose() { sureReset(); this.openKind(this.calK); },
+  calClose() { sureReset(); F1B3D.stage.hide(); this.openKind(this.calK); },
   calGoto(n) {
     this.calStep = n; sureReset();
     $$('[data-step]').forEach((b) => b.setAttribute('aria-pressed', +b.dataset.step === n)); $$('[data-step-body]').forEach((b) => b.classList.toggle('on', +b.dataset.stepBody === n));
+    F1B3D.stage.show($('#cStage'), this.calK, ['spin', 'align', 'hz'][n]); $('#cStage').dataset.mode = n;
     this.calShow();
   },
   calShow() {
@@ -632,7 +632,7 @@ const LIVE = {
       const now = Date.now(), run = on && j.cal >= 0;
       if (run) { this.calRun = true; this.calWait = 0; } else if (on && this.calRun) { this.calRun = false; if (this.calEnd !== 'stop') this.calEnd = j.cq >= 1.5 ? 'ok' : 'bad'; }
       const go = run || now < this.calWait;                       // «Начать» нажато, плата ещё не ответила цифрами
-      $('.spin').classList.toggle('run', go);
+      F1B3D.stage.run = go;
       const p = run ? j.cal : go ? 0 : on && (this.calEnd === 'ok' || (!this.calEnd && j.cok)) ? 100 : 0;
       T($('#cPct'), p); $('#cBar').style.width = p + '%';
       if (!on) put($('#cMsg1'), ...dis);
@@ -654,7 +654,7 @@ const LIVE = {
     } else {
       const ok = on && j.pi != null, sg = (v) => (ok ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)) + '°' : '—');
       T($('#hzP'), sg(j.pi)); T($('#hzR'), sg(j.ro));
-      if (ok) $('#hzRot').setAttribute('transform', `translate(0 ${(-Math.max(-40, Math.min(40, j.pi)) * 1.8).toFixed(1)}) rotate(${j.ro.toFixed(1)})`);
+      F1B3D.stage.pitch = ok ? j.pi : 0; F1B3D.stage.roll = ok ? j.ro : 0;
       if (!on) put($('#hzTxt'), ...dis); else if (!ok) put($('#hzTxt'), tr('Прошивка таймера старая, горизонта в ней нет'), 'wn');
       else if (this.hz && !j.hs1) put($('#hzTxt'), this.hz === 'ok' ? tr('Готово. Горизонт запомнен') : this.hz, this.hz === 'ok' ? 'gr' : 'rd');
       else put($('#hzTxt'), tr(j.hs1 ? 'Подними нос на 20–40° и держи' : 'Поставь модель ровно,\nкак в горизонтальном полёте'));

@@ -112,6 +112,37 @@ const EN = {
   'Обе': 'Both',
   'Удалить': 'Delete',
   '{d}. Полёт {t}, {a} м': '{d}. Flight {t}, {a} m',
+  'Выбрать': 'Select',
+  'Выбрать несколько': 'Select several',
+  'Выбери полёты': 'Select flights',
+  'Выбрано: {n}': 'Selected: {n}',
+  'Все': 'All',
+  'Снять': 'None',
+  'В папку': 'To folder',
+  'Новая папка': 'New folder',
+  'Папка': 'Folder',
+  'Удалить полётов: {n}': 'Delete flights: {n}',
+  'Они удалятся из телефона, вернуть их нельзя': 'They will be removed from the phone and cannot be restored',
+  'В папку, полётов: {n}': 'To folder, flights: {n}',
+  'Убрать из папки': 'Remove from folder',
+  'Папка «{d}», добавлено: {n}': 'Folder “{d}”, added: {n}',
+  'Убрано из папки: {n}': 'Removed from folder: {n}',
+  'Создать': 'Create',
+  'Сохранить': 'Save',
+  'Напиши название папки': 'Enter a folder name',
+  'Название': 'Name',
+  'Дата': 'Date',
+  'Место': 'Place',
+  'Например, полёты 10 октября': 'For example, flights on 10 October',
+  'Аэродром, город': 'Airfield, town',
+  'Убрать папку': 'Remove folder',
+  'Если убрать папку, полёты останутся': 'If you remove the folder, the flights stay',
+  'Читаю полёты': 'Reading flights',
+  'Полёты сейчас не читаются, но они целы': 'Flights cannot be read now, but they are safe',
+  'Память телефона не отвечает': 'Phone memory is not responding',
+  'Прочитать ещё раз': 'Read again',
+  'В папке пусто': 'The folder is empty',
+  'Изменить папку': 'Edit folder',
   'Полёт удалится из телефона, вернуть его нельзя': 'The flight will be removed from the phone and cannot be restored',
   'F1B, таймер': 'F1B, timer',
   'м': 'm',
@@ -422,6 +453,9 @@ const IC = {
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', small: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   all: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
   pult: 'M7 7.5h10v14H7zM15 7.5V2.5M9.5 10h5v5h-5zM9.5 18.3v.1M12 18.3v.1M14.5 18.3v.1', aim: 'M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M6.5 12a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M12 12v.1',
+  prog: 'M12 7.5v5l3.5 2M3.5 12.5a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M9.5 1.8h5', servo: 'M4 19h16M12 19L6.2 8.2M12 19a11 11 0 0 1 0 0M4.5 13A9 9 0 0 1 19.8 13', list: 'M3 17c3-9 6-11 9-8s5 3 9-2M3 21h18',
+  comp: 'M3.5 12a8.5 8.5 0 1 0 17 0a8.5 8.5 0 1 0-17 0M15.5 8.5l-2 5-5 2 2-5z', bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15zM10 21h4', map: 'M12 21s6.5-6.2 6.5-11.2a6.5 6.5 0 0 0-13 0C5.5 14.8 12 21 12 21zM9.8 9.8a2.2 2.2 0 1 0 4.4 0a2.2 2.2 0 1 0-4.4 0',
+  dir: 'M3 18.5V6h6l2 2.5h10v10z', edit: 'M4 20l1-4.5L16.5 4 20 7.5 8.5 19zM14 6.5L17.5 10', off: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0', on: 'M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M8.3 12.3l2.6 2.6 5-5.4', bin: 'M5 7h14M9.5 7V4.5h5V7M7 7l.8 13h8.4L17 7M10.3 10.5v6M13.7 10.5v6', file: 'M12 15.5V4M7.5 8L12 3.5 16.5 8M4.5 14v6h15v-6',
   plane: 'M12 3v17M2 10.5l5-1.3h10l5 1.3M8.5 20h7', net: 'M4 4l16 16M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-3-2M12 20v.1',
 };
 function icon(el, name) {                                         // значок в готовый <svg data-ic>
@@ -433,15 +467,11 @@ function icon(el, name) {                                         // значо�
 }
 const ic = (n, s, w) => `<svg class="ic" width="${s || 24}" height="${s || 24}" viewBox="0 0 24 24" stroke-width="${w || 1.5}" aria-hidden="true"><path d="${IC[n]}"/></svg>`;
 
-/* ---------- Рисунки: модель F1B сверху, пульт, телефон ---------- */
-const PLANE = '<path d="M0-46V70M-150-9L-92-17L0-20L92-17L150-9V-1L92 3L0 5L-92 3L-150-1ZM-92-17V3M92-17V3M-32 60H32V69H-32ZM-20-46Q0-52 20-46"/>';
+/* ---------- Картинки модели и пульта; PULT - контур пульта для карты ---------- */
 const PULT = '<path d="M22-42V-70"/><rect x="-36" y="-42" width="72" height="112" rx="10"/><rect x="-26" y="-31" width="52" height="60" rx="3"/><circle cx="-18" cy="50" r="6.5"/><circle cx="0" cy="50" r="6.5"/><circle cx="18" cy="50" r="6.5"/>';
 const DRAW = {
-  model: `<svg viewBox="-160 -58 320 136" class="draw">${PLANE}</svg>`,
-  pult: `<svg viewBox="-160 -74 320 150" class="draw">${PULT}<path d="M52-58a22 22 0 0 1 0 26M64-66a36 36 0 0 1 0 42"/></svg>`,
-  // сверка компаса: телефон над моделью (человек сзади, у хвоста); для пульта - рядом с пультом
-  alignTimer: `<svg viewBox="-170 -120 340 262" class="draw"><path d="M0-112V-84M-7-104L0-112L7-104" class="ac" stroke-width="2.4"/><g transform="translate(0 -18)" class="mu">${PLANE}</g><rect x="-24" y="-24" width="48" height="94" rx="9" class="ac fil"/><path d="M0 38V8M-8 17L0 8L8 17" class="ac"/><g class="mu"><circle cx="0" cy="104" r="9"/><path d="M-20 134a20 17 0 0 1 40 0"/></g></svg>`,
-  alignPult: `<svg viewBox="-170 -120 340 262" class="draw"><path d="M0-112V-84M-7-104L0-112L7-104" class="ac" stroke-width="2.4"/><g transform="translate(-60 10)">${PULT}</g><g transform="translate(60 14)"><rect x="-29" y="-58" width="58" height="116" rx="10" class="ac fil"/><path d="M0 12V-24M-9-14L0-24L9-14" class="ac"/></g><g class="mu"><circle cx="0" cy="104" r="9"/><path d="M-20 134a20 17 0 0 1 40 0"/></g></svg>`,
+  model: '<img class="shot" src="img/f1b.webp" alt="" width="866" height="364" draggable="false">',       // снимки с 3D-моделей: tools/app_model_v1.py
+  pult: '<img class="shot" src="img/pult.webp" alt="" width="288" height="560" draggable="false">',
 };
 
 /* ---------- Запись в страницу: только если стало другим ---------- */
@@ -488,7 +518,7 @@ function look() {
 function changed() { look(); apply(); subs.forEach((f) => f()); }
 
 const UI = window.UI = {
-  pref, day, tr, why, icon, ic, DRAW, PLANE, PULT, text, html, unit, facts, sheet, onOpen, apply, miss: new Set(), EN,
+  pref, day, tr, why, icon, ic, DRAW, PULT, text, html, unit, facts, sheet, onOpen, apply, miss: new Set(), EN,
   dot: () => (pref.lang === 'en' ? '.' : ','),
   on(f) { subs.push(f); },                                        // позвать, когда сменили язык или вид
   set(k, v) { if (pref[k] === v) return; pref[k] = v; mem.set('f1b.' + k, v); changed(); },

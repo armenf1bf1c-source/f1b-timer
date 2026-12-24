@@ -5,16 +5,22 @@
 //    всю версию целиком. Хоть один файл не тот или не скачался - остаётся прежняя версия.
 // ОТПЕЧАТКИ пишет tools/app_hash_v1.py - запускать после любой правки приложения.
 // ВАЖНО для iPhone: в fetch() нельзя передавать сам запрос страницы с настройками - только адрес строкой.
-const BUILD = 30;
+const BUILD = 31;
 const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-b' + BUILD;
 const TILE_HOSTS = ['server.arcgisonline.com'];
 /*FILES*/
 const FILES = {
-  'app.css': '77aab9404c0f8acd',
-  'app.js': 'e14aaec1d11d6cdc',
+  'app.css': 'a7f7a2ef9d145f41',
+  'app.js': '8bc30c3a73d3c65d',
+  'f1b3d.js': '8b9de43bd1978935',
+  'flights.js': '444c3e7893fb7333',
   'icon.svg': '09655604ed70d8b0',
-  'index.html': 'b06d8729c849f358',
-  'intro3d.js': '5fb1b12d8fe197ae',
+  'img/f1b.webp': 'cd7ca5519ea3af27',
+  'img/f1b_fly.webp': 'bc089c273a3ba817',
+  'img/f1b_top.webp': '68388caec2cd839e',
+  'img/pult.webp': '3973bda0aa859053',
+  'index.html': '91a66eccc8d470a1',
+  'intro3d.js': 'cec583b05a583cf8',
   'lib/fonts/ScienceGothic-cyrillic.woff2': '24dae38611f5e368',
   'lib/fonts/ScienceGothic-latin.woff2': '390c055a4a350be4',
   'lib/fonts/ScienceGothic-OFL.txt': '458d52d8460dc5cb',
@@ -33,13 +39,14 @@ const FILES = {
   'lib/LineSegmentsGeometry.js': '03f1c34a034a815c',
   'lib/OrbitControls.js': '02bb4ade710f3e60',
   'lib/three.min.js': '9274bbcec8d96168',
-  'live.js': '1259c636e2de79d6',
+  'live.js': '7749f38e0b179368',
   'manifest.webmanifest': 'dbfb2a6e0bf1d972',
+  'nav.js': 'e431e4a57dc0aa89',
   'screens.css': 'ec7fe76e51183451',
   'screens.js': 'a7b427ba02a790bc',
-  'timer.js': '05ebefca7a7e8416',
-  'ui.js': '03e8a72c068c5c0b',
-  'view3d.js': '6b4a66105564613f',
+  'timer.js': '37100c2adc309b39',
+  'ui.js': 'eefc0509d1e92656',
+  'view3d.js': '7f9c97f27c977a69',
 };
 /*END*/
 const urlOf = (f) => new URL(f, self.registration.scope).href;

@@ -1,10 +1,11 @@
 // ============================================================================
-//  intro3d.js - «Термик»: модель F1B набирает высоту (жёлтая линия) и кружит в термике (зелёная).
+//  intro3d.js - «Термик»: модель F1B (снимки с 3D-модели, 72 поворота) набирает высоту (жёлтая линия) и кружит в термике (зелёная).
 //  Заставка и экран «Подключаюсь». Без библиотек, canvas 2D, цвета - из screens.css (день и ночь).
 //  thermal(canvas) -> stop()
 // ============================================================================
 (function () {
 'use strict';
+const fly = new Image(); fly.src = 'img/f1b_fly.webp';
 function thermal(cv) {
   const x = cv.getContext('2d'), t0 = performance.now(), TURN = Math.PI * 2;
   let stopped = false;
@@ -28,12 +29,10 @@ function thermal(cv) {
       x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
     }
     x.globalAlpha = 1;
-    const p = P(A), q = P(A + 0.05), d = Math.atan2(q[1] - p[1], q[0] - p[0]);
-    x.save(); x.translate(p[0], p[1]); x.transform(1, 0, 0, 0.62, 0, 0); x.rotate(d + Math.PI / 2);
-    x.strokeStyle = C('--text'); x.fillStyle = C('--acc'); x.lineWidth = 1.4;
-    x.beginPath(); x.moveTo(0, -15); x.lineTo(0, 24); x.stroke();
-    x.beginPath(); x.moveTo(-46, -1); x.lineTo(-28, -5); x.lineTo(28, -5); x.lineTo(46, -1); x.lineTo(46, 3); x.lineTo(-46, 3); x.closePath(); x.fill();
-    x.fillRect(-11, 19, 22, 4); x.restore();
+    if (fly.complete && fly.naturalWidth) {                               // поворот на круге -> готовый снимок (9 в ряд, через 5 градусов)
+      const p = P(A), N = fly.naturalWidth / 9, i = Math.round(A / TURN * 72) % 72, Z = Math.min(170, w * 0.42);
+      x.drawImage(fly, (i % 9) * N, Math.floor(i / 9) * N, N, N, p[0] - Z / 2, p[1] - Z / 2, Z, Z);
+    }
   })(performance.now());
   return () => { stopped = true; };
 }
