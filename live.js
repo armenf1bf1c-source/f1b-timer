@@ -531,10 +531,18 @@ const LIVE = {
     else if (timerHeard && !fix) L.push(['warn', 'wn', tr('GPS модели ищет место'), m && this.modelAt ? tr('Показано последнее место, {a} назад', { a: age((Date.now() - this.modelAt) / 1000).join(' ') }) : tr('Спутников {n}. Места модели ещё нет', { n: j.sat || 0 })]);
     if (!me) L.push(GEO.err === 'denied' ? ['warn', 'rd', tr('Телефону не разрешено место'), tr('Настройки iPhone, Конфиденциальность, Службы геолокации, Bluefy: «При использовании» и точное место. Потом обнови страницу')]
       : ['warn', 'wn', tr('Жду GPS телефона'), GEO.err && GEO.err !== 'wait' ? GEO.err : tr('Если долго, проверь, что Bluefy разрешено место')]);
-    mapMsgs(L);
+    // пульт включён на карте, а его GPS ещё не нашёл место - говорю, почему пульта не видно
+    const noP = VIS.pult && lk.kind === 'pult' && lk.fresh && !pj.pfx && !$('#scr-pult').classList.contains('mode3d');   // в 3D пульта нет
+    mapMsgs(L, noP && ['warn', 'wn', tr('GPS пульта ищет место'), tr('Спутников {n}. Пульта на карте ещё нет', { n: pj.psat || 0 })]);
   },
   firstFix() {                                              // первая точка GPS телефона - показать себя
     if (this.mapReady && !this.model) map.setView(GEO.pos, 17);
+  },
+  // включили кнопкой, а показать ещё нечего - сказать почему
+  visWhy(k) {
+    if (k === 'model' ? this.model : map.hasLayer(mk.pult)) return;
+    const pj = this.L.pult.data || {};
+    toast(k === 'model' ? tr('У модели ещё нет места по GPS') : tr('У пульта ещё нет места по GPS, спутников {n}', { n: pj.psat || 0 }));
   },
   render() {
     const lk = this.src(), j = lk.data || {}, me = GEO.pos, m = this.model;

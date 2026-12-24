@@ -65,6 +65,11 @@ const EN = {
   'Карта и слои': 'Map and layers',
   'Показать всё': 'Show everything',
   'Следить за моделью': 'Follow the model',
+  'Модель на карте': 'Model on the map',
+  'Пульт на карте': 'Remote on the map',
+  'GPS пульта ищет место': 'Remote GPS is searching',
+  'Спутников {n}. Пульта на карте ещё нет': '{n} sats. The remote is not on the map yet',
+  'У пульта ещё нет места по GPS, спутников {n}': 'The remote has no GPS position yet, {n} sats',
   'Подробнее': 'More',
   'Идти к модели': 'Walk to the model',
   'Место модели': 'Model position',
@@ -414,6 +419,7 @@ const IC = {
   down: 'M12 4v15M5.5 12.5L12 19l6.5-6.5', layers: 'M12 4l9 5-9 5-9-5zM3 14l9 5 9-5', close: 'M6 6l12 12M18 6L6 18',
   full: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5', small: 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5',
   all: 'M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0',
+  pult: 'M7 7.5h10v14H7zM15 7.5V2.5M9.5 10h5v5h-5zM9.5 18.3v.1M12 18.3v.1M14.5 18.3v.1', aim: 'M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4M6.5 12a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0M12 12v.1',
   plane: 'M12 3v17M2 10.5l5-1.3h10l5 1.3M8.5 20h7', net: 'M4 4l16 16M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-3-2M12 20v.1',
 };
 function icon(el, name) {                                         // значок в готовый <svg data-ic>

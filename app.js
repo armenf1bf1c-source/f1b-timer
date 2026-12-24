@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 27;
+const BUILD = 28;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -169,7 +169,7 @@ function sure(key, el) {
 }
 function toast(msg) {
   const t = $('#toast'); t.textContent = msg; t.classList.add('show');
-  t.style.setProperty('--toast-b', (isOn('scr-pult') && $('#guide').hidden ? $('#sheet').offsetHeight + 12 : 92) + 'px');   // не закрывать главную кнопку
+  t.style.setProperty('--toast-b', (isOn('scr-pult') && $('#guide').hidden ? $('#sheet').offsetHeight + ($('.mshow').offsetHeight ? 80 : 12) : 92) + 'px');   // не закрывать главную кнопку и кнопки карты
   clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 3000);
 }
 
@@ -219,15 +219,15 @@ function initMap() {
 function setFollow(on) { S.follow = on; $('#btnModel').hidden = on; }   // пока карта сама идёт за моделью, кнопка не нужна
 
 // нижняя панель: закрыта - главное, открыта - ещё координаты, GPS, курс, радио, маршрут
-function panelOpen(on) { $('#sheet').classList.toggle('open', on); $('#handle').setAttribute('aria-expanded', on); $('.mside').classList.toggle('under', on); sheetSize(); }   // раскрытая панель - вместо кнопок карты
+function panelOpen(on) { $('#sheet').classList.toggle('open', on); $('#handle').setAttribute('aria-expanded', on); $$('.mside,.mshow,.mmsg').forEach((e) => e.classList.toggle('behind', on)); sheetSize(); }   // раскрытая панель - вместо кнопок карты
 function sheetSize() { document.documentElement.style.setProperty('--sheet-h', $('#sheet').offsetHeight + 'px'); }
 function fitAll() {
   const pts = [S.me, modelPos()].filter(Boolean);
   if (MODE === 'real') LIVE.pts.forEach((p) => pts.push([p.lat, p.lon]));
   if (!pts.length) { toast(tr('Показывать пока нечего: жду GPS')); return; }
   for (const k in TRACK) tracks[k].line.getLatLngs().forEach((p) => pts.push([p.lat, p.lng]));
-  const top = Math.min(mapTop(), map.getSize().y - $('#sheet').offsetHeight - 80);   // на низком экране место для модели остаётся
-  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [40, top], paddingBottomRight: [90, $('#sheet').offsetHeight + 40], maxZoom: 18 });   // справа - кнопки
+  const z = mapFree(40);   // на низком экране место для модели остаётся
+  map.fitBounds(L.latLngBounds(pts), { paddingTopLeft: [z.l, z.top], paddingBottomRight: [90, map.getSize().y - z.bot], maxZoom: 18 });   // справа - кнопки
 }
 
 // ---- текущая точка полёта
@@ -310,8 +310,9 @@ function mapView(v) {
 const hudCells = (a) => a.map(([v, u, l, c]) => `<div><b class="${c || ''}">${UI.unit(v, u)}</b><span>${l}</span></div>`).join('');
 
 // ---- сообщения на карте: [[значок, цвет, заголовок, пояснение], ...] (не больше двух сразу)
-function mapMsgs(list) {
+function mapMsgs(list, last) {                              // last - самое неважное, после «Нет интернета»
   if (!navigator.onLine) list.push(['net', 'wn', tr('Нет интернета'), tr('Карта из памяти телефона')]);
+  if (last) list.push(last);
   const box = $('#mmsg'), l = list.slice(0, 2);
   UI.html(box, l.map(([i, c, t, s]) => `<div><span class="${c}">${UI.ic(i, 22)}</span><span>${t}${s ? `<small>${s}</small>` : ''}</span></div>`).join(''));
   box.hidden = !l.length;
@@ -322,10 +323,16 @@ function mapMsgs(list) {
 // ---- держать модель (или меня) в свободной части карты
 // занято сверху: шапка и сообщения
 function mapTop() { const m = $('#mmsg'); return Math.max(110, m.hidden ? 0 : m.offsetTop + m.offsetHeight + 34); }
+// свободная часть карты: над кнопками «самолёт» и «пульт», а если по высоте не хватает - правее них
+function mapFree(gap) {
+  const h = map.getSize().y - $('#sheet').offsetHeight, top = mapTop(), btn = $('.mshow').offsetHeight;   // панель раскрыта - кнопок нет
+  if (btn && h - 98 - top >= 40) return { l: 45, top, bot: h - 98 };
+  return { l: btn ? 165 : 45, top: Math.min(top, h - gap - 40), bot: h - gap };
+}
 function followTo(p) {
-  const size = map.getSize(), pt = map.latLngToContainerPoint(p), bot = size.y - $('#sheet').offsetHeight - 30, top = Math.min(mapTop(), bot - 40);
-  if (pt.x < 50 || pt.x > size.x - 90 || pt.y < top || pt.y > bot) {   // справа - кнопки
-    const target = map.containerPointToLatLng([size.x / 2, (top + bot) / 2]), c = map.getCenter();
+  const size = map.getSize(), pt = map.latLngToContainerPoint(p), { l, top, bot } = mapFree(30);
+  if (pt.x < l || pt.x > size.x - 90 || pt.y < top || pt.y > bot) {   // справа - кнопки
+    const target = map.containerPointToLatLng([l > 45 ? (l + size.x - 90) / 2 : size.x / 2, (top + bot) / 2]), c = map.getCenter();
     map.panTo([c.lat + p[0] - target.lat, c.lng + p[1] - target.lng], { animate: true, duration: 0.6 });
   }
 }
@@ -502,9 +509,9 @@ function bind() {
   // что видно на карте
   visSync();
   $$('[data-vis]').forEach((b) => b.addEventListener('click', () => {
-    VIS[b.dataset.vis] = !VIS[b.dataset.vis]; visSync();
+    const k = b.dataset.vis; VIS[k] = !VIS[k]; visSync();
     try { localStorage.setItem('f1b.vis', JSON.stringify(VIS)); } catch (er) { /* пусто */ }
-    if (MODE === 'real') LIVE.render(); else render();
+    if (MODE === 'real') { LIVE.render(); if (VIS[k] && b.closest('.mshow')) LIVE.visWhy(k); } else render();
   }));
   on('#btnFull', () => { setFull($('#view3d'), true, V3); });
   on('#hudX', () => setFull($('#view3d'), false, V3));
@@ -544,6 +551,7 @@ function bind() {
   on('#oGo', offDownload);
   on('#oClear', async (e) => { if (!sure('oclear', e.currentTarget)) return; await caches.delete(TILE_CACHE); offStore(); toast(tr('Карты удалены из памяти')); });
 
+  new ResizeObserver(() => { if ($('#sheet').offsetHeight) sheetSize(); }).observe($('#sheet'));   // панель сама стала выше или ниже - кнопки над ней идут следом
   window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (V3.ready) V3.resize(); });
   UI.on(() => { sureReset(); if (map) { UI.apply($('#map')); if (MODE === 'real') LIVE.render(); else render(); sheetSize(); } if (GUIDE.on) GUIDE.rose(); if (V3.ready) V3.lang(); offEstimate(); offStore(); });
 }

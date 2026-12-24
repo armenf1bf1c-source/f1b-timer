@@ -144,8 +144,12 @@ canvas{display:block}
 .mtop .bar{margin:0 -18px} .mtop .bar i{background:var(--acc);transition:width .3s linear} .mtop .bar i.red{background:var(--red)}
 .phone[data-w="narrow"] .mtop{padding-left:14px;padding-right:14px} .phone[data-w="narrow"] .mtop .thin{font-size:30px} .phone[data-w="narrow"] .mtop .r{gap:5px} .phone[data-w="narrow"] .mtop .bat{letter-spacing:-.02em} .phone[data-w="narrow"] .mtop .two-l{font-size:15px}
 .mside{position:absolute;right:12px;top:calc(78px + env(safe-area-inset-top));z-index:4;display:flex;flex-direction:column;gap:8px}
-.mside.under{display:none}
-.mside .chip{width:56px;height:56px;padding:0}
+.mside.behind{display:none}
+.mside .chip,.mshow .chip{width:56px;height:56px;padding:0}
+/* что видно на карте: включено - кнопка залита (ночью светлая, днём тёмная), выключено - фон экрана и черта */
+.mshow{position:absolute;left:12px;bottom:calc(var(--sheet-h,240px) + 12px);z-index:4;display:flex;gap:8px} .mshow.behind,.mode3d .mshow,.phone[data-h="norm"] .mmsg.behind{display:none}
+.mshow .chip{position:relative} .phone .mshow .chip[aria-checked="true"]{background:var(--text);color:var(--bg)}
+.mshow .chip[aria-checked="false"]::after{content:"";position:absolute;left:10px;right:10px;top:27px;height:2px;border-radius:1px;background:var(--text);transform:rotate(-45deg)}
 .mmsg{position:absolute;left:12px;right:80px;top:calc(78px + env(safe-area-inset-top));z-index:4;display:flex;flex-direction:column;gap:8px;pointer-events:none}
 .mmsg>div{display:flex;gap:10px;padding:10px 14px;border-radius:var(--r);background:var(--bg);font-size:16px;line-height:1.3} .mmsg small{display:block;font-size:15px;color:var(--muted)}
 .panel{position:absolute;left:0;right:0;bottom:0;z-index:5;max-height:calc(100% - 84px - env(safe-area-inset-top));background:var(--bg);border-radius:24px 24px 0 0;padding:0 18px calc(var(--pb) + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
@@ -180,7 +184,8 @@ canvas{display:block}
 .mk-pin{position:absolute;left:0;top:0;transform:translate(-50%,-100%)} .pin{display:flex;flex-direction:column;align-items:center;color:#FFC928} .pin b{padding:4px 7px;border-radius:7px;background:#FFC928;color:#14130F;font-weight:310;font-size:15px;line-height:1} .pin i{width:2px;height:10px;background:currentColor}
 .pin.dt{color:#FF7A66} .pin.dt b{background:#FF7A66}
 .mk-label{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:5px 8px;border-radius:7px;background:#0E0E0D;color:#F4F2EC;font-size:15px;font-weight:285;line-height:1}
-.mk-pult{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#0E0E0D;color:#F4F2EC} .mk-pult svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
+/* пульт стоит на ножке над своим местом: телефон рядом с ним остаётся виден */
+.mk-pult{position:relative;transform:translateY(-34px);width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:#0E0E0D;color:#F4F2EC} .mk-pult::after{content:"";position:absolute;left:19px;top:40px;width:2px;height:14px;background:#F4F2EC} .mk-pult svg{width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:7;stroke-linejoin:round;stroke-linecap:round}
 
 /* ---------- 3D ---------- */
 #view3d{position:absolute;left:0;right:0;top:0;bottom:calc(var(--sheet-h,240px) - 24px);z-index:2;display:none;overflow:hidden;background:#0E0E0D} .mode3d #view3d{display:block}

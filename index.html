@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0E0E0D">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="27">
+<meta name="f1b-build" content="28">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -43,8 +43,8 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="lib/fonts.css">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="screens.css?v=27">
-<link rel="stylesheet" href="app.css?v=27">
+<link rel="stylesheet" href="screens.css?v=28">
+<link rel="stylesheet" href="app.css?v=28">
 </head>
 <body>
 <!-- Разметка всех экранов. data-i - текст (ui.js переводит), data-ia - подпись для кнопки без слов,
@@ -150,7 +150,8 @@
       <div class="tools" id="v3full"><button type="button" class="chip" data-v="tilt" data-i="Сбоку"></button><button type="button" class="chip" data-v="top" data-i="Сверху"></button><button type="button" class="chip" data-follow data-i="Следить"></button></div></div>
     <header class="mtop"><div class="r"><button type="button" class="icon-btn back" id="pBack" data-ia="Назад"><svg data-ic="back" data-s="26"></svg></button><span class="thin" id="flTime"></span><span class="two-l"><span id="flState"></span><span class="mut" id="flDt"></span></span><span class="grow"></span><span class="bat"><span id="bPt"></span><span id="bTt"></span></span></div><div class="bar"><i id="flBar"></i></div></header>
     <div class="mmsg" id="mmsg" role="status" hidden></div>
-    <div class="mside"><button type="button" class="chip" id="btn3d">3D</button><button type="button" class="chip" id="btnFull" data-ia="На весь экран"><svg data-ic="full"></svg></button><button type="button" class="chip" id="btnLayers" data-sheet="layers" data-ia="Карта и слои"><svg data-ic="layers"></svg></button><button type="button" class="chip" id="btnFit" data-ia="Показать всё"><svg data-ic="all"></svg></button><button type="button" class="chip" id="btnModel" data-ia="Следить за моделью" hidden><svg data-ic="plane"></svg></button></div>
+    <div class="mside"><button type="button" class="chip" id="btn3d">3D</button><button type="button" class="chip" id="btnFull" data-ia="На весь экран"><svg data-ic="full"></svg></button><button type="button" class="chip" id="btnLayers" data-sheet="layers" data-ia="Карта и слои"><svg data-ic="layers"></svg></button><button type="button" class="chip" id="btnFit" data-ia="Показать всё"><svg data-ic="all"></svg></button><button type="button" class="chip" id="btnModel" data-ia="Следить за моделью" hidden><svg data-ic="aim"></svg></button></div>
+    <div class="mshow"><button type="button" class="chip" role="switch" data-vis="model" data-ia="Модель на карте"><svg data-ic="plane" data-s="28"></svg></button><button type="button" class="chip" role="switch" data-vis="pult" data-ia="Пульт на карте"><svg data-ic="pult" data-s="28"></svg></button></div>
     <div class="panel" id="sheet">
       <button type="button" class="grip" id="handle" data-ia="Подробнее" aria-expanded="false"></button>
       <div class="mrow"><div class="m-txt"><div class="dist thin"><span id="dist"></span><small id="distU"></small></div><div class="dist-s" id="distS"></div></div>
@@ -216,12 +217,12 @@
   <main class="phone bare cover" id="splash"><canvas id="splashCv"></canvas><div class="sp"><div class="word">LOLIT</div><div class="mut" data-i="F1B, таймер"></div></div></main>
 </div>
 <script src="lib/leaflet.js"></script>
-<script src="ui.js?v=27"></script>
-<script src="intro3d.js?v=27"></script>
-<script src="app.js?v=27"></script>
-<script src="view3d.js?v=27"></script>
-<script src="timer.js?v=27"></script>
-<script src="screens.js?v=27"></script>
-<script src="live.js?v=27"></script>
+<script src="ui.js?v=28"></script>
+<script src="intro3d.js?v=28"></script>
+<script src="app.js?v=28"></script>
+<script src="view3d.js?v=28"></script>
+<script src="timer.js?v=28"></script>
+<script src="screens.js?v=28"></script>
+<script src="live.js?v=28"></script>
 </body>
 </html>
