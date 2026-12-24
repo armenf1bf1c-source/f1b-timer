@@ -12,12 +12,12 @@
 const TX = {
   ru: { dot: ',', s: 'с', min: 'мин', cmd: 'Команда', gen: (n) => 'команды ' + n, less: (v) => 'Меньше ' + v + ' нельзя', more: (v) => 'Больше ' + v + ' нельзя', at: (n, v) => n + ' стоит на ' + v, noRoom: 'Нет места между соседними командами', moved: (n, v) => n + ' сдвинута на ' + v,
     connecting: 'Подключаюсь…', connect: 'Подключить', notConn: 'Таймер не подключён', fix: (n) => 'Исправить ' + n.replace('Команда', 'команду'), hasErr: 'В программе ошибка', errA: 'Ошибка в углах', errT: 'Ошибка во времени', relink: 'Связь потеряна', sure: 'Точно отправить?', sending: 'Отправляю…', sent: 'Отправлено', again: 'Отправить ещё раз', refused: 'Таймер не принял: он не на земле', send: 'Отправить в таймер', changed: 'Изменено, ещё не в таймере', same: 'Совпадает с таймером',
-    on: 'Включена', off: 'Выключена', offS: 'выкл', follows: 'Серво повторяет угол', playing: 'Идёт показ', playingNo: 'Показ, серво стоит', air: 'Не на земле: заблокировано', armed: 'Таймер взведён: заблокировано', busy: 'Таймер настраивают кнопками', linking: 'Связываюсь с серво…', srvNo: 'Таймер не пускает серво', lost: 'Нет связи: серво стоит', skipped: 'В полёте эта команда пропускается', demoS: 'Демо: серво не двигается', liveOff: '«Вживую» выключено', undo: 'Вернуть', stop: 'Стоп', play: 'Проиграть программу', playS: 'Проиграть',
+    on: 'Включена', off: 'Выключена', offS: 'выкл', follows: 'Серво повторяет угол', closed: 'Закрыто', playing: 'Идёт показ', playingNo: 'Показ, серво стоит', air: 'Не на земле: заблокировано', armed: 'Таймер взведён: заблокировано', busy: 'Таймер настраивают кнопками', linking: 'Связываюсь с серво…', srvNo: 'Таймер не пускает серво', lost: 'Нет связи: серво стоит', skipped: 'В полёте эта команда пропускается', demoS: 'Демо: серво не двигается', liveOff: '«Вживую» выключено', undo: 'Вернуть', stop: 'Стоп', play: 'Проиграть программу', playS: 'Проиграть',
     range: (a, b) => 'Можно ' + a + ' – ' + b, only: (v) => 'Можно ' + v, skippedP: 'Выключена, в полёте пропускается', before: (n) => 'Раньше ' + n, q: 'Точно?', del: 'Удалить', sound: 'Звук', soundT: 'писк при взводе и старте', rb: 'после полёта пищит и мигает', blink: 'Блинкер', blinkT: 'вспышки светодиода в полёте', end: 'конец полёта', turn: (on, n) => (on ? 'Выключить ' : 'Включить ') + n.replace('Команда', 'команду'), by: (v) => 'по ' + v + ' с',
     servo: 'Серво', prog: 'Программа', live: 'Вживую', demo: 'демо', back: 'Назад', set: 'Настройки', lang: 'Язык', look: 'Вид', auto: 'Как в iPhone', day: 'День', night: 'Ночь', now: (d) => 'сейчас ' + (d ? 'день' : 'ночь'), timer: 'Таймер', pult: 'Пульт', app: 'Приложение', ver: (n) => 'версия ' + n, linkOn: 'подключён', linkOff: 'не подключён', linkWait: 'подключаюсь', linkLost: 'связь потеряна', noId: 'номер не добавлен', signals: 'Звук и блинкер', read: 'Прочитать из таймера', readBad: 'Не прочитал: ', close: 'Закрыть', models: 'Модели', noModels: 'Пока нет сохранённых моделей', open: 'Открыть', name: 'Имя этой программы', save: 'Сохранить', lessA: 'Меньше', moreA: 'Больше' },
   en: { dot: '.', s: 's', min: 'min', cmd: 'Command', gen: (n) => 'command ' + n, less: (v) => 'Can’t go below ' + v, more: (v) => 'Can’t go above ' + v, at: (n, v) => n + ' is at ' + v, noRoom: 'No room between the neighbours', moved: (n, v) => n + ' moved to ' + v,
     connecting: 'Connecting…', connect: 'Connect', notConn: 'Timer not connected', fix: (n) => 'Fix ' + n.replace('Command', 'command'), hasErr: 'The program has an error', errA: 'Error in the angles', errT: 'Error in the times', relink: 'Link lost', sure: 'Send it?', sending: 'Sending…', sent: 'Sent', again: 'Send again', refused: 'Timer refused: not on the ground', send: 'Send to timer', changed: 'Changed, not in the timer yet', same: 'Matches the timer',
-    on: 'On', off: 'Off', offS: 'off', follows: 'Servo follows the angle', playing: 'Playing', playingNo: 'Playing, servo is still', air: 'Not on the ground: locked', armed: 'Timer is armed: locked', busy: 'Timer is being set by buttons', linking: 'Contacting the servo…', srvNo: 'Timer does not allow the servo', lost: 'No link: servo is still', skipped: 'This command is skipped in flight', demoS: 'Demo: servo does not move', liveOff: 'Live is off', undo: 'Undo to', stop: 'Stop', play: 'Play program', playS: 'Play',
+    on: 'On', off: 'Off', offS: 'off', follows: 'Servo follows the angle', closed: 'Closed', playing: 'Playing', playingNo: 'Playing, servo is still', air: 'Not on the ground: locked', armed: 'Timer is armed: locked', busy: 'Timer is being set by buttons', linking: 'Contacting the servo…', srvNo: 'Timer does not allow the servo', lost: 'No link: servo is still', skipped: 'This command is skipped in flight', demoS: 'Demo: servo does not move', liveOff: 'Live is off', undo: 'Undo to', stop: 'Stop', play: 'Play program', playS: 'Play',
     range: (a, b) => 'Range ' + a + ' – ' + b, only: (v) => 'Only ' + v, skippedP: 'Off, skipped in flight', before: (n) => 'Before ' + n, q: 'Sure?', del: 'Delete', sound: 'Sound', soundT: 'beeps when armed and at launch', rb: 'beeps and flashes after landing', blink: 'Blinker', blinkT: 'LED flashes in flight', end: 'end of flight', turn: (on, n) => (on ? 'Turn off ' : 'Turn on ') + n.replace('Command', 'command'), by: (v) => 'by ' + v + ' s',
     servo: 'Servo', prog: 'Program', live: 'Live', demo: 'demo', back: 'Back', set: 'Settings', lang: 'Language', look: 'Appearance', auto: 'Like iPhone', day: 'Day', night: 'Night', now: (d) => 'now ' + (d ? 'day' : 'night'), timer: 'Timer', pult: 'Remote', app: 'App', ver: (n) => 'version ' + n, linkOn: 'connected', linkOff: 'not connected', linkWait: 'connecting', linkLost: 'link lost', noId: 'no number added', signals: 'Sound and blinker', read: 'Read from timer', readBad: 'Could not read: ', close: 'Close', models: 'Models', noModels: 'No saved models yet', open: 'Open', name: 'Name of this program', save: 'Save', lessA: 'Less', moreA: 'More' }
 };
@@ -460,18 +460,19 @@ class Servo extends Core {
     if (!d.on && ok && !d.held && d.side) this.nudge(d.side);       // просто касание слева или справа: ровно 1°
     this.up({ lev: 0 });
   }
-  /* ---- проиграть программу: все включённые команды за 9 секунд ---- */
+  /* ---- проиграть программу: закрыто (0°) и все включённые команды за 9 секунд.
+     Угол меняется СРАЗУ, как в полёте: промежуточных углов нет. ---- */
   play() {
     const s = this.s; if (s.play) { cancelAnimationFrame(this.praf); this.up({ play: null }); return; }
     if (s.conn !== 'ok') return;
     this.touched();
-    const on = s.cmds.map((c, i) => i).filter((i) => s.cmds[i].on), seg = 9000 / on.length, t0 = performance.now();
+    const on = s.cmds.map((c, i) => i).filter((i) => s.cmds[i].on), seg = 9000 / (on.length + 1), t0 = performance.now();
+    const zero = { i: on[0], a: 0, zero: true };
     const tick = (t) => {
-      const e = Math.max(0, t - t0), k = Math.floor(e / seg); if (k >= on.length) { this.up({ play: null }); return; }
-      const from = k ? s.cmds[on[k - 1]].a : 0, to = s.cmds[on[k]].a, f = Math.min(1, (e - k * seg) / (seg * 0.45));
-      this.up({ play: { i: on[k], a: Math.round(from + (to - from) * f) } }); this.praf = requestAnimationFrame(tick);
+      const k = Math.floor(Math.max(0, t - t0) / seg) - 1; if (k >= on.length) { this.up({ play: null }); return; }   // k = -1: ещё закрыто
+      this.up({ play: k < 0 ? zero : { i: on[k], a: s.cmds[on[k]].a } }); this.praf = requestAnimationFrame(tick);
     };
-    this.up({ play: { i: on[0], a: 0 }, note: '', hit: -1 }); this.praf = requestAnimationFrame(tick);
+    this.up({ play: zero, note: '', hit: -1 }); this.praf = requestAnimationFrame(tick);
   }
   /* ---- что написано под углом: [текст, цвет значка, значок, цвет текста] ---- */
   noteView(off) {
@@ -493,9 +494,9 @@ class Servo extends Core {
     this.tiles.forEach((b, j) => {
       const q = s.cmds[j];
       b.className = 'tile' + (j === DT ? ' is-dt' : '') + (q.on ? '' : ' is-off') + (j === s.hit || j === bad ? ' is-hit' : '');
-      b.setAttribute('aria-pressed', j === i); text(b.firstChild, j === DT ? 'DT' : String(j + 1)); text(b.lastChild, q.on ? q.a + '°' : L.offS);
+      b.setAttribute('aria-pressed', j === i && !(pl && pl.zero)); text(b.firstChild, j === DT ? 'DT' : String(j + 1)); text(b.lastChild, q.on ? q.a + '°' : L.offS);
     });
-    text($('#cmdName'), name(i)); $('#cmdName').style.color = i === DT ? 'var(--red)' : '';
+    text($('#cmdName'), pl && pl.zero ? L.closed : name(i)); $('#cmdName').style.color = i === DT ? 'var(--red)' : '';
     $('#live').setAttribute('aria-checked', s.live); $('#live').classList.toggle('no-link', !ok);
     const t = $('#cmdOn'); t.hidden = !canOff(i) || !!pl; t.setAttribute('aria-checked', c.on); text(t.firstChild, c.on ? L.on : L.off);
     text($('#num'), String(a)); $('#num').style.color = 'var(--' + (off ? 'dead' : s.note || (!pl && i === bad) ? 'warn' : i === DT ? 'red' : 'text') + ')';

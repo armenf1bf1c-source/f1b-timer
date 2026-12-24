@@ -73,6 +73,7 @@ canvas{display:block}
 
 /* ---------- Полёты ---------- */
 .fl{width:100%;display:grid;grid-template-columns:auto minmax(40px,1fr) auto;column-gap:14px;align-items:center;padding:12px 0 10px;border-bottom:1px solid var(--line)}
+.fl{-webkit-touch-callout:none}
 .fl b{display:block;font-weight:var(--w);font-size:18px;line-height:1.2}
 .fl small{display:block;font-size:15px;line-height:1.35;color:var(--muted);white-space:nowrap}
 .fl .t{font-size:32px;line-height:1;text-align:right} .fl .t+small{text-align:right}
@@ -174,6 +175,7 @@ canvas{display:block}
 #pairBox{display:flex;flex-direction:column} .sheet .btn{padding:0 16px} .sheet>.btn,#pairBox>.btn{width:100%} #pairBox>.btn{margin-top:8px}
 
 #rCoord{white-space:nowrap;letter-spacing:-.02em} .more .kv{padding:3px 0} .more .kv button{padding-left:6px}
+#delGo{margin-bottom:4px}   /* подальше от «Закрыть» */
 .sheet>[data-close]{position:sticky;bottom:0;z-index:1;box-shadow:0 40px 0 40px var(--bg)}   /* «Закрыть» видно всегда, под ней сплошной фон */
 
 /* метки на карте */

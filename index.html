@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="theme-color" content="#0E0E0D">
 <title>F1B Таймер</title>
-<meta name="f1b-build" content="29">
+<meta name="f1b-build" content="30">
 <script>
 // Аварийный показ ошибок: если программа упала - красная плашка с текстом и кнопкой сброса.
 (function () {
@@ -43,8 +43,8 @@
 <link rel="icon" href="icon.svg">
 <link rel="stylesheet" href="lib/fonts.css">
 <link rel="stylesheet" href="lib/leaflet.css">
-<link rel="stylesheet" href="screens.css?v=29">
-<link rel="stylesheet" href="app.css?v=29">
+<link rel="stylesheet" href="screens.css?v=30">
+<link rel="stylesheet" href="app.css?v=30">
 </head>
 <body>
 <!-- Разметка всех экранов. data-i - текст (ui.js переводит), data-ia - подпись для кнопки без слов,
@@ -197,6 +197,7 @@
     <div class="sheet-bg" id="sh-ids" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Мои номера"></h2><p data-i="Номер написан на плате. Телефон ищет только платы с твоими номерами"></p>
       <div id="idChips"></div><div class="name-row"><input class="field" id="idIn" type="text" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="0T000" data-ia="Новый номер"><button type="button" class="btn main" id="idAdd" data-i="Добавить"></button></div>
       <button type="button" class="btn" id="btAll2" data-i="Плата не нашлась? Показать все"></button><p id="btDiag"></p><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
+    <div class="sheet-bg" id="sh-del" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 id="delT"></h2><p id="delS"></p><p data-i="Полёт удалится из телефона, вернуть его нельзя"></p><button type="button" class="btn rd" id="delGo" data-i="Удалить"></button><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
     <div class="sheet-bg" id="sh-pair" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Связь пульта и таймера"></h2><p data-i="Чужие платы не слышно. DT и +1 минута уходят только выбранному таймеру"></p><div id="pairBox"></div><button type="button" class="btn plain" data-close data-i="Закрыть"></button></section></div>
     <div class="sheet-bg" id="sh-layers" hidden><section class="sheet" role="dialog" aria-modal="true"><h2 data-i="Карта"></h2>
       <div class="opts" id="lays"><button type="button" class="lay" data-layer="sat" data-i="Спутник"></button><button type="button" class="lay" data-layer="dark" data-i="Схема"></button></div>
@@ -217,12 +218,12 @@
   <main class="phone bare cover" id="splash"><canvas id="splashCv"></canvas><div class="sp"><div class="word">LOLIT</div><div class="mut" data-i="F1B, таймер"></div></div></main>
 </div>
 <script src="lib/leaflet.js"></script>
-<script src="ui.js?v=29"></script>
-<script src="intro3d.js?v=29"></script>
-<script src="app.js?v=29"></script>
-<script src="view3d.js?v=29"></script>
-<script src="timer.js?v=29"></script>
-<script src="screens.js?v=29"></script>
-<script src="live.js?v=29"></script>
+<script src="ui.js?v=30"></script>
+<script src="intro3d.js?v=30"></script>
+<script src="app.js?v=30"></script>
+<script src="view3d.js?v=30"></script>
+<script src="timer.js?v=30"></script>
+<script src="screens.js?v=30"></script>
+<script src="live.js?v=30"></script>
 </body>
 </html>

@@ -111,6 +111,8 @@ const EN = {
   'Эту карту': 'This map',
   'Обе': 'Both',
   'Удалить': 'Delete',
+  '{d}. Полёт {t}, {a} м': '{d}. Flight {t}, {a} m',
+  'Полёт удалится из телефона, вернуть его нельзя': 'The flight will be removed from the phone and cannot be restored',
   'F1B, таймер': 'F1B, timer',
   'м': 'm',
   'км': 'km',

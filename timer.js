@@ -96,6 +96,26 @@ function renderFlights() {
   });
 }
 function openFlights() { show('scr-flights'); renderFlights(); dlCard(); }
+// ---- удалить полёт: держать на нём палец, потом «Удалить».
+// Из памяти таймера полёт не стирается, поэтому номера удалённых помним (GONE) - иначе он снова придёт как новый.
+const GONE = load('f1b.gone', {});                    // {номер таймера: [номера полётов]}
+const demoNew = () => DEMO_FL.some((f) => f.isNew);
+let delF = null;
+function delAsk(f) {
+  const F = getFlight(f), st = stats(F); delF = f;
+  UI.text($('#delT'), tr('Полёт № {n}', { n: F.no })); UI.text($('#delS'), tr('{d}. Полёт {t}, {a} м', { d: fmtDate(F.date), t: fmtTime(st.dur), a: Math.round(st.top.alt) }));
+  UI.sheet('del');
+}
+function delFlight(f) {
+  const k = DEMO_FL.indexOf(f);
+  if (k >= 0) DEMO_FL.splice(k, 1);                   // демо-полёт: вернётся, когда приложение откроют снова
+  else {
+    if (f.src === 'timer') { GONE[f.tid] = [...new Set([...(GONE[f.tid] || []), f.no])]; save('f1b.gone', GONE); }
+    FL = FL.filter((x) => x !== f); save('f1b.flights', FL);
+    if (!FL.some((x) => x.no === f.no)) localStorage.removeItem('f1b.note.' + f.no);
+  }
+  renderFlights(); if (!DL.busy && !realTimer()) dlCard();
+}
 
 // ---- CSV из таймера (tools/get_flight_v1.ps1) -> полёт
 function parseCsv(text, name) {
@@ -160,12 +180,12 @@ function dlView(cls, icon, title, sub, act) {
   if (cls !== 'is-sending') $('#fBar').style.transform = '';
 }
 const kb = (n) => Math.max(1, Math.round(n / 1024));
-// чего ещё нет в телефоне
-function dlNew(list) { const have = new Set(FL.filter((f) => f.src === 'timer' && f.tid === LIVE.L.timer.short).map((f) => f.no)); return list.filter((x) => !have.has(x.n)); }
+// чего ещё нет в телефоне (и что не удалили)
+function dlNew(list) { const have = new Set(FL.filter((f) => f.src === 'timer' && f.tid === LIVE.L.timer.short).map((f) => f.no)); const gone = GONE[LIVE.L.timer.short] || []; return list.filter((x) => !have.has(x.n) && !gone.includes(x.n)); }
 async function dlCard() {
   if (DL.busy) return;
   if (!realTimer()) {
-    if (DEMO_FL[0].isNew) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: 1 }), `106 ${tr('КБ')}`, dlDemo); else dlView('', 'check', tr('Всё скачано'));
+    if (demoNew()) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: 1 }), `106 ${tr('КБ')}`, dlDemo); else dlView('', 'check', tr('Всё скачано'));
     return;
   }
   const l = LIVE.L.timer;
@@ -176,6 +196,8 @@ async function dlCard() {
     const { r } = await l.send('flist');
     if (/^flist no/.test(r)) { dlView('is-bad', 'wait', tr('Таймер в полёте'), tr('Скачать можно после посадки'), dlCard); return; }
     const all = r.replace(/^flist\s*/, '').split(',').filter(Boolean).map((x) => { const [n, b] = x.split(':').map(Number); return { n, b }; });
+    // помним только удалённые, которые ещё лежат в таймере: остальные прийти уже не могут
+    if (all.length && GONE[l.short]) { GONE[l.short] = GONE[l.short].filter((n) => all.some((x) => x.n === n)); save('f1b.gone', GONE); }
     DL.list = dlNew(all);
     if (DL.list.length) dlView('is-changed', 'down', tr('Скачать новых полётов: {n}', { n: DL.list.length }), `${kb(DL.list.reduce((a, x) => a + x.b, 0))} ${tr('КБ')}`, dlRun);
     else dlView('', 'check', all.length ? tr('Всё скачано') : tr('В таймере записей нет'));
@@ -219,7 +241,7 @@ function dlDemo() {                                    // демо: придум
   DL.busy = true; let k = 0;
   const tm = setInterval(() => {
     k += 4; dlBar(Math.min(100, k) * 1085, 108500);
-    if (k >= 100) { clearInterval(tm); DL.busy = false; DEMO_FL[0].isNew = false; Object.values(demoCache).forEach((f) => { f.isNew = false; }); renderFlights(); dlCard(); }
+    if (k >= 100) { clearInterval(tm); DL.busy = false; DEMO_FL.forEach((f) => { f.isNew = false; }); Object.values(demoCache).forEach((f) => { f.isNew = false; }); renderFlights(); dlCard(); }
   }, 60);
 }
 
@@ -361,6 +383,16 @@ let fLast = performance.now();
   on('#f3dFull', () => full(!$('#f3d').classList.contains('full'))); on('#fHudX', () => full(false));
   on('#fdBack', () => { if ($('#f3d').classList.contains('full')) full(false); setFPlay(false); if (F3) F3.on = false; openFlights(); });
   // полёты
+  // держать палец 0,5 с на полёте - окно «Удалить». Список поехал или палец сдвинулся - не считаем.
+  const hold = { t: 0, x: 0, y: 0, down: false, done: false, eat: 0 }, stop = () => clearTimeout(hold.t);
+  const at = (e) => { const b = e.target.closest('.fl'); return b && allFlights()[+b.dataset.k]; };   // полёт под пальцем - сразу при касании: список может обновиться
+  const ask = (f) => { if (f) { hold.done = hold.down; delAsk(f); } };
+  on('#fList', (e) => { stop(); hold.done = false; if (e.button || !e.isPrimary) return; const f = at(e); Object.assign(hold, { x: e.clientX, y: e.clientY, down: true, t: setTimeout(() => ask(f), 500) }); }, 'pointerdown');
+  on('#fList', (e) => { if (Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 10) stop(); }, 'pointermove');
+  on('#fList', (e) => { e.preventDefault(); stop(); if (!hold.done) ask(at(e)); }, 'contextmenu');
+  ['pointerup', 'pointercancel'].forEach((n) => document.addEventListener(n, () => { stop(); hold.down = false; if (hold.done) { hold.done = false; hold.eat = Date.now() + 350; } }));
+  document.addEventListener('click', (e) => { if (Date.now() < hold.eat) { hold.eat = 0; e.stopPropagation(); e.preventDefault(); } }, true);   // отпустил палец - это не нажатие
+  on('#delGo', () => { const f = delF; delF = null; UI.sheet(''); if (f) delFlight(f); });
   on('#fDl', () => DL.act && DL.act());
   on('#fFile', async (e) => {
     const f = e.target.files[0]; if (!f) return;

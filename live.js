@@ -600,7 +600,7 @@ const LIVE = {
       [has ? j.sat || 0 : '—', has ? tr('спутн.') : '', has ? (j.fix >= 2 ? (j.fix >= 3 ? 'GPS 3D' : 'GPS 2D') : tr('GPS ищет')) : 'GPS', m || (j.fix >= 2 ? '' : 'wn')],
       [j.lora ? comma(j.rssi, 0) : '—', j.lora ? tr('дБм') : '', tr(j.lora || !has ? 'пульт' : 'нет пульта'), m]]);
     T($('#tmDt'), 'DT ' + fmtTime(INTIMER.steps[LAST].t / 100));
-    const n = MODE === 'real' ? DL.list.length : +DEMO_FL[0].isNew; T($('#tmFl'), n ? tr('новых: {n}', { n }) : '');
+    const n = MODE === 'real' ? DL.list.length : +demoNew(); T($('#tmFl'), n ? tr('новых: {n}', { n }) : '');
   },
   // ---- КОМПАС И ГОРИЗОНТ: экран scr-cal, для таймера и для пульта. Три шага по очереди:
   //   0 калибровка: "cal" - плата сама считает, пока её крутят (cal = %, cmsg - итог);
