@@ -14,12 +14,12 @@ const TX = {
     connecting: 'Подключаюсь…', connect: 'Подключить', notConn: 'Таймер не подключён', fix: (n) => 'Исправить ' + n.replace('Команда', 'команду'), hasErr: 'В программе ошибка', errA: 'Ошибка в углах', errT: 'Ошибка во времени', relink: 'Связь потеряна', sure: 'Точно отправить?', sending: 'Отправляю…', sent: 'Отправлено', again: 'Отправить ещё раз', refused: 'Таймер не принял: он не на земле', send: 'Отправить в таймер', changed: 'Изменено, ещё не в таймере', same: 'Совпадает с таймером',
     on: 'Включена', off: 'Выключена', offS: 'выкл', follows: 'Серво повторяет угол', playing: 'Идёт показ', playingNo: 'Показ, серво стоит', air: 'Не на земле: заблокировано', armed: 'Таймер взведён: заблокировано', busy: 'Таймер настраивают кнопками', linking: 'Связываюсь с серво…', srvNo: 'Таймер не пускает серво', lost: 'Нет связи: серво стоит', skipped: 'В полёте эта команда пропускается', demoS: 'Демо: серво не двигается', liveOff: '«Вживую» выключено', undo: 'Вернуть', stop: 'Стоп', play: 'Проиграть программу', playS: 'Проиграть',
     range: (a, b) => 'Можно ' + a + ' – ' + b, only: (v) => 'Можно ' + v, skippedP: 'Выключена, в полёте пропускается', before: (n) => 'Раньше ' + n, q: 'Точно?', del: 'Удалить', sound: 'Звук', soundT: 'писк при взводе и старте', rb: 'после полёта пищит и мигает', blink: 'Блинкер', blinkT: 'вспышки светодиода в полёте', end: 'конец полёта', turn: (on, n) => (on ? 'Выключить ' : 'Включить ') + n.replace('Команда', 'команду'), by: (v) => 'по ' + v + ' с',
-    servo: 'Серво', prog: 'Программа', live: 'Вживую', demo: 'демо', back: 'Назад', set: 'Настройки', lang: 'Язык', look: 'Вид', auto: 'Как в iPhone', day: 'День', night: 'Ночь', now: (d) => 'сейчас ' + (d ? 'день' : 'ночь'), timer: 'Таймер', pult: 'Пульт', app: 'Приложение', ver: (n) => 'версия ' + n, linkOn: 'подключён', linkOff: 'не подключён', linkWait: 'подключаюсь', linkLost: 'связь потеряна', noId: 'номер не добавлен', signals: 'Звук и блинкер', read: 'Прочитать из таймера', readBad: 'Не прочитал: ', code: 'Код Radio DT', codeT: 'только в телефоне, в таймер не передаётся', close: 'Закрыть', models: 'Модели', noModels: 'Пока нет сохранённых моделей', open: 'Открыть', name: 'Имя этой программы', save: 'Сохранить', lessA: 'Меньше', moreA: 'Больше' },
+    servo: 'Серво', prog: 'Программа', live: 'Вживую', demo: 'демо', back: 'Назад', set: 'Настройки', lang: 'Язык', look: 'Вид', auto: 'Как в iPhone', day: 'День', night: 'Ночь', now: (d) => 'сейчас ' + (d ? 'день' : 'ночь'), timer: 'Таймер', pult: 'Пульт', app: 'Приложение', ver: (n) => 'версия ' + n, linkOn: 'подключён', linkOff: 'не подключён', linkWait: 'подключаюсь', linkLost: 'связь потеряна', noId: 'номер не добавлен', signals: 'Звук и блинкер', read: 'Прочитать из таймера', readBad: 'Не прочитал: ', close: 'Закрыть', models: 'Модели', noModels: 'Пока нет сохранённых моделей', open: 'Открыть', name: 'Имя этой программы', save: 'Сохранить', lessA: 'Меньше', moreA: 'Больше' },
   en: { dot: '.', s: 's', min: 'min', cmd: 'Command', gen: (n) => 'command ' + n, less: (v) => 'Can’t go below ' + v, more: (v) => 'Can’t go above ' + v, at: (n, v) => n + ' is at ' + v, noRoom: 'No room between the neighbours', moved: (n, v) => n + ' moved to ' + v,
     connecting: 'Connecting…', connect: 'Connect', notConn: 'Timer not connected', fix: (n) => 'Fix ' + n.replace('Command', 'command'), hasErr: 'The program has an error', errA: 'Error in the angles', errT: 'Error in the times', relink: 'Link lost', sure: 'Send it?', sending: 'Sending…', sent: 'Sent', again: 'Send again', refused: 'Timer refused: not on the ground', send: 'Send to timer', changed: 'Changed, not in the timer yet', same: 'Matches the timer',
     on: 'On', off: 'Off', offS: 'off', follows: 'Servo follows the angle', playing: 'Playing', playingNo: 'Playing, servo is still', air: 'Not on the ground: locked', armed: 'Timer is armed: locked', busy: 'Timer is being set by buttons', linking: 'Contacting the servo…', srvNo: 'Timer does not allow the servo', lost: 'No link: servo is still', skipped: 'This command is skipped in flight', demoS: 'Demo: servo does not move', liveOff: 'Live is off', undo: 'Undo to', stop: 'Stop', play: 'Play program', playS: 'Play',
     range: (a, b) => 'Range ' + a + ' – ' + b, only: (v) => 'Only ' + v, skippedP: 'Off, skipped in flight', before: (n) => 'Before ' + n, q: 'Sure?', del: 'Delete', sound: 'Sound', soundT: 'beeps when armed and at launch', rb: 'beeps and flashes after landing', blink: 'Blinker', blinkT: 'LED flashes in flight', end: 'end of flight', turn: (on, n) => (on ? 'Turn off ' : 'Turn on ') + n.replace('Command', 'command'), by: (v) => 'by ' + v + ' s',
-    servo: 'Servo', prog: 'Program', live: 'Live', demo: 'demo', back: 'Back', set: 'Settings', lang: 'Language', look: 'Appearance', auto: 'Like iPhone', day: 'Day', night: 'Night', now: (d) => 'now ' + (d ? 'day' : 'night'), timer: 'Timer', pult: 'Remote', app: 'App', ver: (n) => 'version ' + n, linkOn: 'connected', linkOff: 'not connected', linkWait: 'connecting', linkLost: 'link lost', noId: 'no number added', signals: 'Sound and blinker', read: 'Read from timer', readBad: 'Could not read: ', code: 'Radio DT code', codeT: 'kept in the phone, not sent to the timer', close: 'Close', models: 'Models', noModels: 'No saved models yet', open: 'Open', name: 'Name of this program', save: 'Save', lessA: 'Less', moreA: 'More' }
+    servo: 'Servo', prog: 'Program', live: 'Live', demo: 'demo', back: 'Back', set: 'Settings', lang: 'Language', look: 'Appearance', auto: 'Like iPhone', day: 'Day', night: 'Night', now: (d) => 'now ' + (d ? 'day' : 'night'), timer: 'Timer', pult: 'Remote', app: 'App', ver: (n) => 'version ' + n, linkOn: 'connected', linkOff: 'not connected', linkWait: 'connecting', linkLost: 'link lost', noId: 'no number added', signals: 'Sound and blinker', read: 'Read from timer', readBad: 'Could not read: ', close: 'Close', models: 'Models', noModels: 'No saved models yet', open: 'Open', name: 'Name of this program', save: 'Save', lessA: 'Less', moreA: 'More' }
 };
 
 /* ---------- 2. Язык и вид: запоминаются в телефоне ---------- */
@@ -165,7 +165,7 @@ class Core {
   load() {
     const s = this.s;
     s.cmds = PROG.steps.map((c) => ({ a: c.u, t: c.t, on: !!c.on })); s.cmds[0].on = s.cmds[DT].on = true;
-    s.set = { sound: !!PROG.sound, rb: !!PROG.rb, blink: !!PROG.blinker, code: String(PROG.code || '0000') };
+    s.set = { sound: !!PROG.sound, rb: !!PROG.rb, blink: !!PROG.blinker };
     // выключенная команда со временем вне пределов (старая программа): таймер не принял бы всю программу
     let fix = false; s.cmds.forEach((c, i) => { const t = Math.min(absT(i)[1], c.t); if (!c.on && t !== c.t) { c.t = t; fix = true; } });
     if (fix) this.store();
@@ -174,7 +174,7 @@ class Core {
   store() {                                                        // prep и ready (старые 8 и 9) не трогаем
     const s = this.s; this.rev = (this.rev || 0) + 1;               // номер правки: чтение из таймера не затирает правку, сделанную во время чтения
     s.cmds.forEach((c, i) => Object.assign(PROG.steps[i], { u: c.a, t: c.t, on: c.on }));
-    PROG.sound = s.set.sound; PROG.rb = s.set.rb; PROG.blinker = s.set.blink; PROG.code = s.set.code;
+    PROG.sound = s.set.sound; PROG.rb = s.set.rb; PROG.blinker = s.set.blink;
     save('f1b.prog3', PROG);
   }
   open(sel) {
@@ -198,7 +198,7 @@ class Core {
     this.up({ conn, demo });
   }
   up(p) { Object.assign(this.s, p); this.common(); this.render(); }
-  // Сравниваем то, что хранит таймер: у выключенной команды угол не важен, код Radio DT в таймер не передаётся
+  // Сравниваем то, что хранит таймер: у выключенной команды угол не важен
   progKey(q) { return JSON.stringify([q.cmds.map((c) => c.on ? [c.a, c.t] : [0, c.t]), !!q.set.sound, !!q.set.rb, !!q.set.blink]); }
   snap() { return this.progKey(this.s); }
   sentKey() { return this.progKey(this.s.sent); }
@@ -518,18 +518,12 @@ class Servo extends Core {
 class Signals extends Core {
   constructor() {
     const row = (k, t, sub) => '<button type="button" class="line" role="switch" data-set="' + k + '"><span class="txt"><span' + (t ? ' data-t="' + t + '"></span>' : '>Ringing-Blinking</span>') + '<small data-t="' + sub + '"></small></span><span class="sw"></span></button>';
-    super('scr-signals', 's', 'is-signals', head('signals', '') + '<div class="signals">' + row('sound', 'sound', 'soundT') + row('rb', '', 'rb') + row('blink', 'blink', 'blinkT')
-      + '<div class="line"><label class="txt" for="code"><span data-t="code"></span><small data-t="codeT"></small></label><input class="field code" id="code" type="text" inputmode="numeric" autocomplete="off"></div></div>' + SEND);
-    const $ = this.$;
+    super('scr-signals', 's', 'is-signals', head('signals', '') + '<div class="signals">' + row('sound', 'sound', 'soundT') + row('rb', '', 'rb') + row('blink', 'blink', 'blinkT') + '</div>' + SEND);
     this.root.querySelectorAll('[data-set]').forEach((b) => { b.onclick = () => this.setTo({ [b.dataset.set]: !this.s.set[b.dataset.set] }); });
-    $('#code').oninput = (e) => { const v = e.target.value.replace(/\D/g, '').slice(0, 4); e.target.value = v; if (v.length === 4) this.setTo({ code: v }); };
-    $('#code').onblur = () => this.up({});
   }
   setTo(p) { this.s.set = { ...this.s.set, ...p }; this.store(); this.touched(); this.up({}); }
   render() {
-    const s = this.s, c = this.$('#code');
-    this.root.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-checked', s.set[b.dataset.set]));
-    if (this.root.getRootNode().activeElement !== c && c.value !== s.set.code) c.value = s.set.code;
+    this.root.querySelectorAll('[data-set]').forEach((b) => b.setAttribute('aria-checked', this.s.set[b.dataset.set]));
   }
 }
 

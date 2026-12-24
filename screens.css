@@ -115,7 +115,7 @@
 .line .txt{flex:1;display:flex;flex-direction:column;line-height:1.25;font-size:17px}
 .line small{font-size:15px;color:var(--muted)}
 .field{min-width:0;height:54px;padding:0 14px;border:var(--bw) solid var(--frame);border-radius:var(--r);background:var(--bg);color:var(--text);font-size:18px;-webkit-appearance:none;appearance:none}
-.field.code{width:92px;height:50px;padding:0;text-align:center;font-size:22px}
+
 .name-row{flex:none;display:flex;gap:8px}
 .name-row .field{flex:1}
 .model{flex:none;display:flex;align-items:center;gap:8px;height:56px}

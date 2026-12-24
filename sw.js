@@ -5,15 +5,15 @@
 //    всю версию целиком. Хоть один файл не тот или не скачался - остаётся прежняя версия.
 // ОТПЕЧАТКИ пишет tools/app_hash_v1.py - запускать после любой правки приложения.
 // ВАЖНО для iPhone: в fetch() нельзя передавать сам запрос страницы с настройками - только адрес строкой.
-const BUILD = 28;
+const BUILD = 29;
 const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-b' + BUILD;
 const TILE_HOSTS = ['server.arcgisonline.com'];
 /*FILES*/
 const FILES = {
   'app.css': '5bcaa0fce0c5ac18',
-  'app.js': '783ac708c72b2673',
+  'app.js': '182f264cf8626785',
   'icon.svg': '09655604ed70d8b0',
-  'index.html': 'b38d6b784af9afbc',
+  'index.html': '367d64942b051c4b',
   'intro3d.js': '5fb1b12d8fe197ae',
   'lib/fonts/ScienceGothic-cyrillic.woff2': '24dae38611f5e368',
   'lib/fonts/ScienceGothic-latin.woff2': '390c055a4a350be4',
@@ -35,9 +35,9 @@ const FILES = {
   'lib/three.min.js': '9274bbcec8d96168',
   'live.js': '7799d8a65a155aa6',
   'manifest.webmanifest': 'dbfb2a6e0bf1d972',
-  'screens.css': 'a5d92f46c9a5d193',
-  'screens.js': 'e8b38e8b82a29aad',
-  'timer.js': '99cd1abf716b0786',
+  'screens.css': 'ec7fe76e51183451',
+  'screens.js': 'c047808247d176ec',
+  'timer.js': '5234e1b13dadc54d',
   'ui.js': '27bfe6b8e54cd0b8',
   'view3d.js': '6b4a66105564613f',
 };
