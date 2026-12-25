@@ -313,14 +313,14 @@ const LIVE = {
     const el = $(k === 'timer' ? '#devTimer' : '#devPult'), q = (c) => el.querySelector(c), on = st === 'on';
     el.classList.toggle('on', on); el.classList.toggle('lost', st === 'lost');
     UI.text(q('.num'), id || tr('номер не добавлен'));
-    UI.html(q('.big'), on && j.bat != null ? UI.unit(j.bat, '%') : '');
+    UI.html(q('.big'), on && j.bat != null ? UI.unit(j.bat, '%') : ''); q('.big').className = 'big thin ' + (on ? batC(j.bat) : '');
     let w, r = '';
     if (on) {
       const s = j.st != null ? tr(ST_NAME[j.st] || '—') : '—';
       w = k === 'timer' ? s : j.lora ? tr('Слышит {id}', { id: j.tid || tr('таймер') }) : tr('Таймер не слышно');
       r = j.lora ? comma(j.rssi, 0) + ' ' + tr('дБм') : k === 'timer' ? tr('пульт не слышно') : '';
     } else w = st === 'connecting' ? tr('Подключаюсь') : st === 'lost' ? tr('Связь потеряна, подключаюсь') : id ? tr('Подключить') : tr('Добавить номер');
-    UI.text(q('.w'), w); UI.text(q('.r'), r);
+    UI.text(q('.w'), w); UI.text(q('.r'), r); q('.r').classList.toggle('vi', !!j.lora);
     const sv = q('.st>svg'); sv.style.display = on || st === 'lost' ? '' : 'none'; UI.icon(sv, on ? 'check' : 'plug');
     q('.dot').hidden = st !== 'off' || !id;
   },
@@ -429,7 +429,7 @@ const LIVE = {
     UI.text($('#appVer'), tr('версия {n}', { n: BUILD }));
   },
   // ---- меню пульта
-  openPHub() { show('scr-phub'); this.renderPHub(); },
+  openPHub() { show('scr-phub'); this.renderPHub(); F1B3D.stage.show($('#scr-phub .hero'), 'pult', 'hero'); },
   renderPHub() {
     const { st, j, id, has, ago } = this.view('pult'), T = UI.text, el = $('#phState'), on = st === 'on';
     T($('#phChipN'), id || tr('номер не добавлен'));
@@ -438,12 +438,12 @@ const LIVE = {
     else if (!has) { big = 'Подключаюсь'; sub = ''; }
     else if (!on) { big = 'Нет связи'; c = 'rd'; sub = tr('Последние данные {a} назад', { a: age(ago).join(' ') }); }
     else if (!j.lora) { big = 'Таймер не слышно'; c = 'wn'; sub = tr('Включи таймер или подними пульт выше'); }
-    else { big = null; sub = tr('Таймер: {s}, сигнал {n} дБм', { s: tr(ST_NAME[j.st] || '—').toLowerCase(), n: comma(j.rssi, 0) }); }
+    else { big = null; c = 'gr'; sub = tr('Таймер: {s}, сигнал {n} дБм', { s: tr(ST_NAME[j.st] || '—').toLowerCase(), n: comma(j.rssi, 0) }); }
     T(el, big ? tr(big) : tr('Слышит {id}', { id: j.tid || tr('таймер') })); el.className = 'state w thin ' + c; T($('#phSub'), sub);
     const h = j.myhdg, m = on ? '' : 'mut';
     UI.facts($('#phFacts'), [[j.bat ?? '—', j.bat != null ? '%' : '', tr(j.bat < 20 ? 'мало заряда' : 'батарея'), m || batC(j.bat)],
-      h != null && h >= 0 ? [Math.round(h) + '°', dirName(h), tr('компас'), m] : ['—', '', tr('компас'), m],
-      [j.psat ?? '—', j.psat != null ? tr('спутн.') : '', tr(j.pfx ? 'GPS есть' : 'GPS ищет'), m || (j.pfx ? '' : 'wn')]]);
+      h != null && h >= 0 ? [Math.round(h) + '°', dirName(h), tr('компас'), m || 'bl'] : ['—', '', tr('компас'), m],
+      [j.psat ?? '—', j.psat != null ? tr('спутн.') : '', tr(j.pfx ? 'GPS есть' : 'GPS ищет'), m || (j.pfx ? 'bl' : 'wn')]]);
   },
 
   // ---------------- события связи
@@ -580,7 +580,7 @@ const LIVE = {
   },
 
   // ---------------- меню таймера
-  openTimer() { show('scr-timer'); this.renderTimer(); },
+  openTimer() { show('scr-timer'); this.renderTimer(); F1B3D.stage.show($('#scr-timer .hero'), 'timer', 'hero'); },
   renderTimer() {
     const { st, j, id, has, ago } = this.view('timer'), T = UI.text, on = st === 'on', el = $('#tState'), fly = on && j.st === 4;
     T($('#tChipN'), id || tr('номер не добавлен'));
@@ -590,15 +590,16 @@ const LIVE = {
     else if (!has) { big = tr('Подключаюсь'); c = 'w'; sub = ''; }
     else if (!on) { big = tr('Нет связи'); c = 'rd'; sub = tr('Последние данные {a} назад', { a: age(ago).join(' ') }); }
     else {
-      big = fly ? fmtTime(j.fly) : tr(ST_NAME[j.st] || '—'); c = fly ? 'num' : '';
+      big = fly ? fmtTime(j.fly) : tr(ST_NAME[j.st] || '—'); c = (fly ? 'num ' : '') + (fly ? (this.phaseOf(j) === 'climb' ? 'ye' : 'gr') : ['', 'gr', 'gr', 'gr', '', 'rd', 'bl'][j.st] || '');
       sub = fly ? tr('В полёте, до DT осталось {t}', { t: fmtTime(j.dt - j.fly) }) : j.st === 5 ? tr('DT сработал. В воздухе {t}', { t: fmtTime(j.fly) }) : j.st === 6 ? tr('В воздухе {t}', { t: fmtTime(j.fly) })
         : tr(j.pos === 0 ? 'Серво закрыто. DT {t}' : j.pos === 7 ? 'Серво открыто. DT {t}' : 'Серво на команде {n}. DT {t}', { n: j.pos ?? '—', t: dt });
     }
     T(el, big); el.className = 'state thin ' + c; T($('#tSub'), sub);
     const m = on ? '' : 'mut';
     UI.facts($('#tFacts'), [[j.bat ?? '—', j.bat != null ? '%' : '', tr(j.bat < 20 ? 'мало заряда' : 'батарея'), m || batC(j.bat)],
-      [has ? j.sat || 0 : '—', has ? tr('спутн.') : '', has ? (j.fix >= 2 ? (j.fix >= 3 ? 'GPS 3D' : 'GPS 2D') : tr('GPS ищет')) : 'GPS', m || (j.fix >= 2 ? '' : 'wn')],
-      [j.lora ? comma(j.rssi, 0) : '—', j.lora ? tr('дБм') : '', tr(j.lora || !has ? 'пульт' : 'нет пульта'), m]]);
+      [has ? j.sat || 0 : '—', has ? tr('спутн.') : '', has ? (j.fix >= 2 ? (j.fix >= 3 ? 'GPS 3D' : 'GPS 2D') : tr('GPS ищет')) : 'GPS', m || (j.fix >= 2 ? 'bl' : 'wn')],
+      [j.lora ? comma(j.rssi, 0) : '—', j.lora ? tr('дБм') : '', tr(j.lora || !has ? 'пульт' : 'нет пульта'), m || (j.lora ? 'vi' : '')]]);
+    const S3 = F1B3D.stage, spin = fly && this.phaseOf(j) === 'climb'; if (S3.spin !== spin) { S3.spin = spin; S3.wake(); }   // в наборе винт в меню крутится
     T($('#tmDt'), 'DT ' + fmtTime(INTIMER.steps[LAST].t / 100));
     const n = MODE === 'real' ? DL.list.length : +demoNew(); T($('#tmFl'), n ? tr('новых: {n}', { n }) : '');
   },
@@ -632,7 +633,7 @@ const LIVE = {
       const now = Date.now(), run = on && j.cal >= 0;
       if (run) { this.calRun = true; this.calWait = 0; } else if (on && this.calRun) { this.calRun = false; if (this.calEnd !== 'stop') this.calEnd = j.cq >= 1.5 ? 'ok' : 'bad'; }
       const go = run || now < this.calWait;                       // «Начать» нажато, плата ещё не ответила цифрами
-      F1B3D.stage.run = go;
+      F1B3D.stage.run = go; F1B3D.stage.wake();
       const p = run ? j.cal : go ? 0 : on && (this.calEnd === 'ok' || (!this.calEnd && j.cok)) ? 100 : 0;
       T($('#cPct'), p); $('#cBar').style.width = p + '%';
       if (!on) put($('#cMsg1'), ...dis);
@@ -649,7 +650,7 @@ const LIVE = {
       if (!on) put($('#cMsg2'), ...dis);
       else if (y) put($('#cMsg2'), y.t, y.ok ? 'gr' : 'rd');
       else if (j.cn) put($('#cMsg2'), tr('Рядом железо. Отойди от машины и металла'), 'wn');
-      else put($('#cMsg2'), tr(t ? 'Встань сзади, у хвоста.\nТелефон над моделью, верхом к носу' : 'Держи телефон рядом с пультом,\nверхом в ту же сторону'));
+      else put($('#cMsg2'), tr(t ? 'Встань сзади, у хвоста.\nНаправь телефон верхом к носу' : 'Держи телефон рядом с пультом,\nверхом в ту же сторону'));
       if (!on) conn(); else if (y && y.ok && t) btn(tr('Дальше: горизонт'), true, () => this.calGoto(2)); else btn(tr(y ? 'Сверить ещё раз' : 'Сверить'), !(y && y.ok), () => this.calSync());
     } else {
       const ok = on && j.pi != null, sg = (v) => (ok ? (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(Math.round(v)) + '°' : '—');
@@ -743,7 +744,7 @@ const LIVE = {
     clearTimeout(this.repT); this.repT = setTimeout(() => UI.text(el, ''), 5000);
   },
 };
-const batC = (b) => (b < 20 ? 'rd' : b <= 40 ? 'wn' : '');
+const batC = (b) => (b < 20 ? 'rd' : b <= 40 ? 'wn' : b == null ? '' : 'gr');
 
 // ============================================================================
 //  ПРИДУМАННЫЕ ПЛАТЫ ДЛЯ ПРОВЕРКИ НА КОМПЬЮТЕРЕ (?mock=1)

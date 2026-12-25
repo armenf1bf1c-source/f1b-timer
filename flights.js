@@ -96,7 +96,7 @@ function drawList(box, L, head) {
 
   box.innerHTML = (head || '') + L.map((f, k) => {
     const F = getFlight(f), st = statOf(F), mark = F.isNew ? tr('новый') : F.file && F.src !== 'timer' ? tr('файл') : '';
-    return `<button type="button" class="fl" data-k="${k}"><span class="ck">${UI.ic('off', 28)}</span><span><b>${tr('№')} ${F.no}${mark ? ` <small class="new">${mark}</small>` : ''}</b><small>${fmtDate(F.date)}</small></span><canvas></canvas><span><b class="t thin">${fmtTime(st.dur)}</b><small>${Math.round(st.top.alt)} ${tr('м')}</small></span></button>`;
+    return `<button type="button" class="fl" data-k="${k}"><span class="ck">${UI.ic('off', 28)}</span><span><b>${tr('№')} ${F.no}${mark ? ` <small class="new">${mark}</small>` : ''}</b><small>${fmtDate(F.date)}</small></span><canvas></canvas><span><b class="t thin">${fmtTime(st.dur)}</b><small>${Math.round(st.top.alt)} <i>${tr('м')}</i></small></span></button>`;
   }).join('');
   box.querySelectorAll('.fl').forEach((b) => spark(b.querySelector('canvas'), getFlight(L[+b.dataset.k])));
 }

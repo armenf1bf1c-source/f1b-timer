@@ -17,12 +17,14 @@
   --text:#151513; --muted:#5A5852; --dead:#77746C;
   --frame:#8F8B81; --line:#D9D6CE; --rail:#B5B1A7; --tick:#8E8A80;
   --green:#14764A; --red:#C22E19; --warn:#8F4B00;
+  --climb:#A87900; --ye:#855D00; --me:#1769D2; --ang:#0A6C73; --sig:#6A3FC0;   /* цвет числа = что это: время и высота, направление и GPS, угол, радио и звук */
   --w-num:200; --w:285; --w-btn:310}          /* толщина: крупные числа, текст, кнопка */
 .phone[data-look="night"]{color-scheme:dark;
   --bg:#0E0E0D; --surf:#1C1C1A; --sel:#211D10;
   --text:#F4F2EC; --muted:#ADAAA1; --dead:#8B887F;
   --frame:#6E6B63; --line:#33312D; --rail:#55534C; --tick:#8B887F;
   --green:#7CC79D; --red:#FF7A66; --warn:#F2B04A;
+  --climb:#FFC928; --ye:#FFC928; --me:#69A9FF; --ang:#63D2D0; --sig:#C3A8FF;
   --w-num:190; --w:255; --w-btn:285}          /* ночью светлые буквы кажутся толще, поэтому тоньше */
 
 /* ---------- 3. Экран и размеры ---------- */
@@ -136,6 +138,7 @@
 .tile{height:var(--tile);border:var(--bw) solid var(--frame);border-radius:var(--r);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.15;white-space:nowrap;transition:background .18s,border-color .18s}
 .tile small{font-size:15px;color:var(--muted)}
 .tile span{font-size:18px;line-height:24px}
+.tile:not([aria-pressed="true"],.is-dt,.is-off,.is-hit) span{color:var(--ang)}
 .tile.is-dt{grid-column:span 2;border-color:var(--red);color:var(--red)}
 .tile.is-dt small{color:var(--red)}
 .tile.is-off{border-color:var(--line);color:var(--dead)}
@@ -173,6 +176,7 @@
 .row-main>span+span{gap:5px}
 .row .name{font-size:17px}
 .row .val{font-size:20px;line-height:1}
+.row:not(.is-dt,.is-off,.is-hit) .val{color:var(--ye)}
 .row small{font-size:15px;color:var(--muted)}
 .row .unit{width:10px}
 .row-sw{position:relative;flex:none;width:52px;height:48px;display:flex;align-items:center}

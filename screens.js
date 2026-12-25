@@ -499,7 +499,7 @@ class Servo extends Core {
     text($('#cmdName'), pl && pl.zero ? L.closed : name(i)); $('#cmdName').style.color = i === DT ? 'var(--red)' : '';
     $('#live').setAttribute('aria-checked', s.live); $('#live').classList.toggle('no-link', !ok);
     const t = $('#cmdOn'); t.hidden = !canOff(i) || !!pl; t.setAttribute('aria-checked', c.on); text(t.firstChild, c.on ? L.on : L.off);
-    text($('#num'), String(a)); $('#num').style.color = 'var(--' + (off ? 'dead' : s.note || (!pl && i === bad) ? 'warn' : i === DT ? 'red' : 'text') + ')';
+    text($('#num'), String(a)); $('#num').style.color = 'var(--' + (off ? 'dead' : s.note || (!pl && i === bad) ? 'warn' : i === DT ? 'red' : 'ang') + ')';
     const n = this.noteView(off), ne = $('#note'); ne.style.color = 'var(--' + n[1] + ')'; setIcon(ne.firstChild, n[2]); text(ne.lastChild, n[0]); ne.lastChild.style.color = 'var(--' + (n[3] || 'muted') + ')';
     const x = s.lev * this.reach(), k = $('#knob');
     $('#lever').classList.toggle('is-dead', this.dead()); k.style.transition = s.lev ? 'none' : ''; k.style.transform = 'translateX(' + x + 'px)';

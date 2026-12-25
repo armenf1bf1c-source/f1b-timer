@@ -6,7 +6,7 @@
 'use strict';
 // Сборка программы. Если страница (index.html) другой сборки - телефон взял старую
 // страницу из памяти: очищаю память и загружаю заново (один раз за минуту).
-const BUILD = 31;
+const BUILD = 32;
 (function buildCheck() {
   const m = document.querySelector('meta[name="f1b-build"]');
   if (m && m.content === String(BUILD)) return;
@@ -60,8 +60,9 @@ function makeFlight(o = {}) {
   const posAt = (t) => (t >= P.dt ? 7 : t >= 35 ? 4 : t >= 34 ? 3 : t >= 4.5 ? 2 : t >= 0.2 ? 1 : 9);
   for (let t = 0; t <= 600; t += dt) {
     let v, om, vs, phase, pitch;
-    if (t < 38)         { phase = 'climb'; v = 9; om = 0.55; const a = P.top * (1 - Math.exp(-(t + dt) / 9)); vs = (a - alt) / dt; alt = a; pitch = 25 + 30 * Math.exp(-t / 8); }
-    else if (t < P.dt)  { phase = 'glide'; v = 5; om = 0.165; vs = -0.45 + ((t > 70 && t < 140) ? P.therm * Math.sin(Math.PI * (t - 70) / 70) : 0); alt += vs * dt; pitch = -3 + 1.2 * Math.sin(t / 4); }
+    // как летает F1B: набор одной длинной спиралью, потом прямо, потом очень большие круги
+    if (t < 38)         { phase = 'climb'; v = 8 + 3 * Math.exp(-t / 4); om = 0.2 * Math.min(1, Math.max(0, (37 - t) / 7)); const a = P.top * (1 - Math.exp(-(t + dt) / 9)); vs = (a - alt) / dt; alt = a; pitch = 25 + 30 * Math.exp(-t / 8); }
+    else if (t < P.dt)  { phase = 'glide'; v = 5; om = 0.1 * Math.min(1, Math.max(0, (t - 46) / 9)); vs = -0.45 + ((t > 70 && t < 140) ? P.therm * Math.sin(Math.PI * (t - 70) / 70) : 0); alt += vs * dt; pitch = -3 + 1.2 * Math.sin(t / 4); }
     else                { phase = 'dt'; v = 1.2; om = 0.05; vs = -Math.min(3.2, 0.45 + (t - P.dt) * 1.6); alt += vs * dt; pitch = -50; }
     if (alt <= 0 && t > 10) { alt = 0; land = t; }
     h += om * dt;
@@ -298,21 +299,22 @@ function mapView(v) {
   setA($('#dialArrow'), `rotate(${v.b == null ? 0 : (v.b - (v.h || 0)).toFixed(0)})`);
   NAV = { d: v.d, b: v.b, near: v.near, why: v.why };
   $('#btnGo').classList.toggle('main', v.d != null);             // нет места модели - кнопка не главная
-  const alt = [...U(v.alt != null ? Math.round(v.alt) : null, 'м'), tr('высота')];
+  const alt = [...U(v.alt != null ? Math.round(v.alt) : null, 'м'), tr('высота'), 'ye'];
   const vs = [...U(v.vs != null ? signed(v.vs) : null, 'м/с'), tr('подъём'), v.vs > 0.2 ? 'gr' : v.vs < -1.5 ? 'rd' : ''];
   const data = [...age(v.age), tr('данные'), v.old ? 'wn' : ''], st = v.start != null ? fmtDist(v.start) : ['—', ''];
   const landed = v.phase === 'landed' || v.phase === 'dt';
   const f3 = $('#scr-pult').classList.contains('mode3d'), box = $('#mFacts');
   box.classList.toggle('f4', f3);
-  UI.facts(box, f3 ? [alt, vs, [dv, du, tr('до модели')], data] : [alt, landed && v.phase === 'landed' ? [...st, tr('от старта')] : vs, data]);
-  T($('#rCoord'), v.coord || '—'); UI.html($('#mStart'), UI.unit(...st)); T($('#rGps'), v.gps); T($('#rHdg'), v.hdg); T($('#rLora'), v.lora);
+  UI.facts(box, f3 ? [alt, vs, [dv, du, tr('до модели'), 'ye'], data] : [alt, landed && v.phase === 'landed' ? [...st, tr('от старта'), 'ye'] : vs, data]);
+  T($('#rCoord'), v.coord || '—'); UI.html($('#mStart'), UI.unit(...st)); $('#mStart').className = st[0] === '—' ? '' : 'ye'; T($('#rGps'), v.gps); T($('#rHdg'), v.hdg); T($('#rLora'), v.lora);
+  $('#rGps').className = /^[23]D/.test(v.gps) ? 'bl' : ''; $('#rHdg').className = /^\d/.test(v.hdg) ? 'bl' : ''; $('#rLora').className = v.rssi != null ? 'vi' : '';
   if ($('#view3d').classList.contains('full')) {                 // полный экран 3D: всё важное поверх полёта
     T($('#hTime'), fmtTime(v.fly)); T($('#hState'), v.state); T($('#hDt'), v.dt);
     const dir = v.b != null ? [Math.round(v.b) + '°', dirName(v.b)] : ['—', ''];
-    UI.html($('#hGrid'), hudCells([alt, vs, [dv, du, tr('до модели')], [...dir, tr('куда')], [...st, tr('от старта')], data, [v.rssi != null ? comma(v.rssi, 0) : '—', v.rssi != null ? tr('дБм') : '', tr('радио')], [`${v.bp ?? '—'} / ${v.bt ?? '—'}`, '%', tr('батареи')]]));
+    UI.html($('#hGrid'), hudCells([alt, vs, [dv, du, tr('до модели'), 'ye'], [...dir, tr('куда'), 'bl'], [...st, tr('от старта'), 'ye'], data, [v.rssi != null ? comma(v.rssi, 0) : '—', v.rssi != null ? tr('дБм') : '', tr('радио'), v.rssi != null ? 'vi' : ''], [`${v.bp ?? '—'} / ${v.bt ?? '—'}`, '%', tr('батареи')]]));
   }
 }
-const hudCells = (a) => a.map(([v, u, l, c]) => `<div><b class="${c || ''}">${UI.unit(v, u)}</b><span>${l}</span></div>`).join('');
+const hudCells = (a) => a.map(([v, u, l, c]) => `<div><b class="${v === '—' ? '' : c || ''}">${UI.unit(v, u)}</b><span>${l}</span></div>`).join('');
 
 // ---- сообщения на карте: [[значок, цвет, заголовок, пояснение], ...] (не больше двух сразу)
 function mapMsgs(list, last) {                              // last - самое неважное, после «Нет интернета»
@@ -557,8 +559,8 @@ function bind() {
   on('#oClear', async (e) => { if (!sure('oclear', e.currentTarget)) return; await caches.delete(TILE_CACHE); offStore(); toast(tr('Карты удалены из памяти')); });
 
   new ResizeObserver(() => { if ($('#sheet').offsetHeight) sheetSize(); }).observe($('#sheet'));   // панель сама стала выше или ниже - кнопки над ней идут следом
-  window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); } if (V3.ready) V3.resize(); });
-  UI.on(() => { sureReset(); if (map) { UI.apply($('#map')); if (MODE === 'real') LIVE.render(); else render(); sheetSize(); } if (GUIDE.on) GUIDE.rose(); if (V3.ready) V3.lang(); offEstimate(); offStore(); });
+  window.addEventListener('resize', () => { if (map) { map.invalidateSize(); sheetSize(); if (V3.ready) V3.resize(); } });   // V3 - только при открытой карте: view3d.js грузится позже (F39)
+  UI.on(() => { sureReset(); if (map) { UI.apply($('#map')); if (MODE === 'real') LIVE.render(); else render(); sheetSize(); if (V3.ready) V3.lang(); } if (GUIDE.on) GUIDE.rose(); offEstimate(); offStore(); });
 }
 const nextSpeed = (x) => (x === 1 ? 5 : x === 5 ? 20 : 1);        // скорость показа полёта: 1, 5, 20
 

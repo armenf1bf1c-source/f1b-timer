@@ -138,6 +138,7 @@ function plane(T, lite) {
   G.userData = {
     blades: hub,
     prop(k) { const f = k === 'fold'; hub.rotation.z = f ? Math.PI / 2 : 0.5; bl.forEach((b) => { b.rotation.x = f ? 84 * D : 6 * D; }); },
+    foldTo(u) { bl.forEach((b) => { b.rotation.x = (6 + 78 * u) * D; }); },   // 0 - раскрыт, 1 - сложен
     dt(v) { st.rotation.x = v ? -42 * D : 0; },
   };
   G.userData.prop('fly');
@@ -176,65 +177,187 @@ function light(T, scene, renderer, k) {
   k = k || 1;
   scene.add(new T.HemisphereLight(0xf3f6ff, 0x5a574d, 0.36 * k));
   const sun = new T.DirectionalLight(0xfff4e0, 0.95 * k); sun.position.set(-700, 1400, 300); scene.add(sun);
-  if (!renderer) return;
+  if (renderer) mirror(T, scene, renderer);
+}
+// отражения на металле и карбоне: рисуются видеокартой один раз, после потери WebGL - заново
+function mirror(T, scene, renderer) {
   const room = new T.Scene(); room.background = new T.Color(0x55575a);
   const pan = (x, y, z, w, h, c) => { const m = new T.Mesh(new T.PlaneGeometry(w, h), new T.MeshBasicMaterial({ color: c, side: T.DoubleSide })); m.position.set(x, y, z); m.lookAt(0, 0, 0); room.add(m); };
   pan(0, 10, 0, 14, 9, 0xffffff); pan(-10, 4, 2, 6, 8, 0xe8f0ff); pan(10, 3, -3, 4, 8, 0xfff2dc); pan(0, -10, 0, 20, 20, 0x3c3a34);
   const pm = new T.PMREMGenerator(renderer); scene.environment = pm.fromScene(room, 0.03).texture; pm.dispose();
 }
-// ---- живая сцена в калибровке. mode: spin - крутится во все стороны, align - телефон над моделью,
-//      hz - модель сзади, наклон как у настоящей. Одна на приложение: телефон не любит много WebGL.
+// three.js - только ядро, для модели хватает; остальное догружает view3d.js
+let three = null;
+const load3 = () => (window.THREE ? Promise.resolve() : three || (three = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'lib/three.min.js'; s.onload = ok; s.onerror = no; document.head.append(s); }).catch((e) => { three = null; throw e; })));
+
+// телефон: рамка, стекло во всю ширину, на экране компас
 function phone(T) {
-  const G = new T.Group(), dark = mat(T, { color: 0x1b1c20, roughness: 0.3, metalness: 0.3 });
-  G.add(rbox(T, 150, 300, 12, 26, dark));
-  const c = document.createElement('canvas'); c.width = 200; c.height = 420; const g = c.getContext('2d');
-  g.fillStyle = '#0E0E0D'; g.fillRect(0, 0, 200, 420); g.fillStyle = '#FFC928'; g.beginPath(); g.moveTo(100, 90); g.lineTo(158, 262); g.lineTo(100, 224); g.lineTo(42, 262); g.closePath(); g.fill();
-  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding;
-  const sc = new T.Mesh(new T.PlaneGeometry(136, 284), new T.MeshBasicMaterial({ map: t })); sc.position.z = 8.6; G.add(sc);
+  const G = new T.Group(), frame = mat(T, { color: 0x9a968e, roughness: 0.3, metalness: 0.75 }), glass = mat(T, { color: 0x0b0b0c, roughness: 0.18, metalness: 0.1 });
+  G.add(rbox(T, 146, 306, 9, 27, frame)); const gl = rbox(T, 141, 301, 2, 25, glass); gl.position.z = 6; G.add(gl);
+  const c = document.createElement('canvas'), W = 280, H = 600; c.width = W; c.height = H; const g = c.getContext('2d');
+  g.beginPath(); const r = 46; g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath(); g.fillStyle = '#17171A'; g.fill();
+  g.fillStyle = '#000'; g.beginPath(); g.arc(112, 32, 12, 0, 7); g.arc(168, 32, 12, 0, 7); g.fill(); g.fillRect(112, 20, 56, 24);
+  g.translate(W / 2, H / 2); g.scale(1.08, 1.08); g.lineCap = 'round';      // без числа: настоящий курс написан ниже
+  for (let k = 0; k < 60; k++) { const b = k % 5 === 0; g.strokeStyle = b ? '#F4F2EC' : '#7D7A72'; g.lineWidth = b ? 5 : 2.5; g.beginPath(); g.moveTo(0, -112); g.lineTo(0, b ? -92 : -100); g.stroke(); g.rotate(Math.PI / 30); }
+  g.fillStyle = '#FFC928'; g.beginPath(); g.moveTo(0, -80); g.lineTo(46, 58); g.lineTo(0, 30); g.lineTo(-46, 58); g.closePath(); g.fill();
+  const t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+  const sc = new T.Mesh(new T.PlaneGeometry(133, 292), new T.MeshBasicMaterial({ map: t, transparent: true })); sc.position.z = 9.4; G.add(sc);
   return G;
 }
+
+// ---- схема полёта F1B для заставки: крутой набор одной длинной спиралью вправо, выход на прямую, потом очень большие круги.
+// Точки через 1/90 с: место, куда летит, крен, фаза
+const sm = (t, a, b) => { const u = Math.max(0, Math.min(1, (t - a) / (b - a))); return u * u * (3 - 2 * u); };
+const CLIMB = 2.1, LEVEL = 2.9, FLY = 11.5;
+function flightPath(T) {
+  const L = [], dt = 1 / 90, p = new T.Vector3(); let h = -0.5;
+  for (let t = 0; t <= FLY; t += dt) {
+    const k = sm(t, CLIMB - 0.35, LEVEL - 0.1), g = ((72 - 26 * Math.min(1, t / CLIMB)) * (1 - k) - 4 * k) * D, v = 86 * (1 - k) + 50 * k;
+    const w = 3.35 * (1 - sm(t, CLIMB - 0.45, CLIMB + 0.1)) + 0.72 * sm(t, LEVEL + 0.35, LEVEL + 1.1);
+    const f = new T.Vector3(Math.sin(h) * Math.cos(g), Math.sin(g), -Math.cos(h) * Math.cos(g));
+    L.push({ p: p.clone(), f, bank: w * v * 0.0021, climb: t < LEVEL - 0.35 });
+    p.addScaledVector(f, v * dt); h += w * dt;
+  }
+  return L;
+}
+
+// ---- живая сцена, одна на приложение: телефон не любит много WebGL. mode:
+//   fly   - заставка и «Подключаюсь»: полёт по схеме, винт крутится в наборе и складывается в планировании
+//   hero  - меню таймера и пульта: крутить пальцем
+//   spin  - калибровка: крутится во все стороны;  align - сверка с телефоном;  hz - модель сзади, наклон как у настоящей
+const HERO = { timer: [2.5, 0.4], pult: [0.42, 0.12] };   // поворот и наклон, с которых показываем
 const stage = {
-  el: null, r: null, ok: false, busy: false, bad: false, on: false, kind: 'timer', mode: 'spin', run: false, pitch: 0, roll: 0, a: 0.6, last: 0,
-  async show(el, kind, mode) {
-    Object.assign(this, { el, kind, mode, on: true });
+  el: null, r: null, ok: false, busy: false, on: false, kind: 'timer', mode: 'spin', run: false, spin: false, pitch: 0, roll: 0, a: 0.6, last: 0, t0: 0, rx: 0, ry: 0, vx: 0, vy: 0, pv: 0,
+  async show(el, kind, mode, o) {
+    const same = this.on && this.el === el && this.kind === kind && this.mode === mode;
+    if (this.el !== el) { if (this.el) this.el.classList.remove('live'); if (this.ro) { this.ro.disconnect(); this.ro.observe(el); } }
+    Object.assign(this, { el, kind, mode, on: true, o: o || {} });
+    if (!same) { this.t0 = 0; if (mode === 'hero') this.hands(el); }
     if (this.ok) { this.put(); return; }
     if (this.busy) return; this.busy = true;
-    try { await loadThree(); this.make(); this.ok = true; this.put(); } catch (e) { this.bad = true; el.classList.add('flat'); }   // нет WebGL - остаётся картинка
+    try { await Promise.all([load3(), Promise.race([document.fonts ? document.fonts.load('300 62px "Science Gothic"', '224').catch(() => {}) : 0, new Promise((r) => setTimeout(r, 1000))])]); this.make(); this.ok = true; if (this.on) this.put(); } catch (e) { console.warn('3D', e); }   // нет WebGL - остаётся картинка
     this.busy = false;
   },
   make() {
-    const T = THREE, r = this.r = new T.WebGLRenderer({ antialias: true, alpha: true }); r.setPixelRatio(Math.min(2.5, window.devicePixelRatio || 1)); r.setClearColor(0, 0); r.outputEncoding = T.sRGBEncoding;
-    r.domElement.className = 'cv3'; this.sc = new T.Scene(); this.cam = new T.PerspectiveCamera(24, 1, 10, 9000); light(T, this.sc, r);
-    const hold = (m) => { const g = new T.Group(); g.rotation.order = 'YXZ'; g.add(m); this.sc.add(g); return g; };
-    const pl = plane(T); pl.position.z = -160; this.plIn = pl; this.pl = hold(pl); this.pu = hold(pult(T)); this.ph = hold(phone(T));
+    const T = THREE, r = this.r = new T.WebGLRenderer({ antialias: true, alpha: true }), cv = r.domElement; r.setPixelRatio(Math.min(2.5, window.devicePixelRatio || 1)); r.setClearColor(0, 0); r.outputEncoding = T.sRGBEncoding;
+    cv.className = 'cv3'; this.sc = new T.Scene(); this.cam = new T.PerspectiveCamera(24, 1, 10, 14000); light(T, this.sc, r);
+    // iPhone может отобрать WebGL у свёрнутого приложения: пока его нет - картинка
+    cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lost = true; this.el.classList.remove('live'); });
+    cv.addEventListener('webglcontextrestored', () => { this.lost = false; mirror(T, this.sc, r); if (this.on) this.put(); });
+    const hold = (m) => { const g = new T.Group(); g.add(m); this.sc.add(g); return g; };
+    const pl = plane(T), hub = pl.userData.blades; pl.position.z = -160; this.plIn = pl; this.pl = hold(pl); this.puIn = pult(T); this.pu = hold(this.puIn); this.ph = hold(phone(T));
+    // след от винта на оборотах
+    this.disc = new T.Mesh(new T.CircleGeometry(300, 48), new T.MeshBasicMaterial({ color: 0xdcb578, transparent: true, opacity: 0, side: T.DoubleSide, depthWrite: false })); hub.add(this.disc);
+    // сверка: линия от телефона через модель вперёд, за нос
+    const ax = this.ax = new T.Group(), ym = new T.MeshBasicMaterial({ color: new T.Color(0xffc928).convertSRGBToLinear(), side: T.DoubleSide }), tri = new T.Shape(); tri.moveTo(0, 120); tri.lineTo(70, -40); tri.lineTo(0, -8); tri.lineTo(-70, -40); tri.closePath();
+    const head = new T.Mesh(new T.ShapeGeometry(tri), ym); head.rotation.x = -Math.PI / 2; head.position.z = -820; ax.add(head);
+    this.dash = Array.from({ length: 9 }, () => { const m = new T.Mesh(new T.PlaneGeometry(13, 60), ym); m.rotation.x = -Math.PI / 2; ax.add(m); return m; }); this.sc.add(ax);
+    if (window.ResizeObserver) { this.ro = new ResizeObserver(() => this.wake()); this.ro.observe(this.el); }   // место под модель стало другим - нарисовать заново
+    this.fl = new T.Group(); this.sc.add(this.fl); this.P = flightPath(T); this.trail(T);
   },
-  put() { if (this.el && this.r.domElement.parentNode !== this.el) this.el.append(this.r.domElement); this.el.classList.add('live'); if (!this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame((t) => this.tick(t)); } },
-  hide() { this.on = false; },
+  // линия полёта: трубка, растёт за моделью; под ней тень на земле и круги у места старта
+  trail(T) {
+    const P = this.P, n = 7, R = 0.62, pos = [], ix = [], up = new T.Vector3(0, 1, 0), a = new T.Vector3(), b = new T.Vector3();
+    P.forEach((q, i) => { a.crossVectors(q.f, up).normalize(); b.crossVectors(a, q.f); for (let k = 0; k < n; k++) { const c = Math.cos(k / n * 6.2832) * R, s = Math.sin(k / n * 6.2832) * R; pos.push(q.p.x + a.x * c + b.x * s, q.p.y + a.y * c + b.y * s, q.p.z + a.z * c + b.z * s); }
+      if (i) for (let k = 0; k < n; k++) { const u = (i - 1) * n + k, v = (i - 1) * n + (k + 1) % n; ix.push(u, u + n, v, v, u + n, v + n); } });
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(ix);
+    this.tr = new T.Mesh(g, new T.MeshBasicMaterial({ vertexColors: true, transparent: true })); this.tr.frustumCulled = false; this.fl.add(this.tr);
+    const ln = (pts) => new T.Line(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ transparent: true }));
+    this.sh = ln(P.map((q) => new T.Vector3(q.p.x, 0, q.p.z))); this.sh.frustumCulled = false; this.fl.add(this.sh);
+    this.rings = [9, 18, 27].map((r) => { const l = ln(Array.from({ length: 65 }, (_, i) => new T.Vector3(Math.cos(i / 64 * 6.2832) * r, 0, Math.sin(i / 64 * 6.2832) * r))); this.fl.add(l); return l; });
+    this.tn = n;
+  },
+  look() { const p = this.el.closest('.phone'); this.isDay = !!p && p.dataset.look === 'day'; if (this.mode === 'fly') this.paint(); },   // днём след винта не рисуем: на белом он серое пятно
+  paint() {                                           // цвета линии - из темы, день или ночь
+    const css = getComputedStyle(this.el), C = (n) => new THREE.Color(css.getPropertyValue(n).trim() || '#888').convertSRGBToLinear(), a = C('--climb'), b = C('--green'), l = C('--rail'), k = this.tr.geometry.attributes.color;
+    this.P.forEach((q, i) => { const c = q.climb ? a : b; for (let j = 0; j < this.tn; j++) k.setXYZ(i * this.tn + j, c.r, c.g, c.b); }); k.needsUpdate = true;
+    this.sh.material.color = l; this.rings.forEach((r) => { r.material.color = l; });
+  },
+  put() {
+    if (this.lost) return;
+    if (this.r.domElement.parentNode !== this.el) this.el.append(this.r.domElement);
+    this.el.classList.add('live'); this.look(); this.wake();
+  },
+  wake() { if (this.on && this.ok && !this.lost && !this.raf) { this.last = performance.now(); this.raf = requestAnimationFrame((t) => this.tick(t)); } },
+  hide(el) { if (el && el !== this.el) return; this.on = false; },          // экран уже показывает сцену в другом месте - не трогаем
+  hands(el) {                                         // крутить пальцем
+    if (el.dataset.hands) return; el.dataset.hands = 1; let p = null;
+    el.addEventListener('pointerdown', (e) => { if (!e.isPrimary || !this.ok || !this.t0 || e.target.classList.contains('edge')) return; p = [e.clientX, e.clientY, e.timeStamp]; this.vx = this.vy = 0; this.t0 = -9; this.held = true; try { el.setPointerCapture(e.pointerId); } catch (x) { /* нет захвата */ } this.wake(); });
+    el.addEventListener('pointermove', (e) => { if (!p || !e.isPrimary) return; const dt = Math.max(0.004, (e.timeStamp - p[2]) / 1000), dx = (e.clientX - p[0]) * 0.011, dy = (e.clientY - p[1]) * 0.011; this.ry += dx; this.rx = Math.max(-1.45, Math.min(1.45, this.rx + dy)); this.vx = this.vx * 0.5 + dx / dt * 0.5; this.vy = this.vy * 0.5 + dy / dt * 0.5; p = [e.clientX, e.clientY, e.timeStamp]; this.mv = e.timeStamp; this.wake(); });
+    ['pointerup', 'pointercancel'].forEach((n) => el.addEventListener(n, (e) => { if (!p || !e.isPrimary) return; if (e.timeStamp - (this.mv || 0) > 80) this.vx = this.vy = 0; p = null; this.held = false; this.wake(); }));
+  },
+  // поставить камеру так, чтобы точки влезли в окно. dir - откуда смотрим; near - запас вокруг точек
+  fit(pts, m, slow) {
+    const T = THREE, tn = Math.tan(this.cam.fov / 2 * D), as = this.cam.aspect, v = this.v3 || (this.v3 = new T.Vector3()), q = pts.map(([x, y, z]) => { v.set(x, y, z).applyMatrix4(m); return [v.x, v.y, v.z]; });
+    const mid = (i) => (Math.max(...q.map((a) => a[i])) + Math.min(...q.map((a) => a[i]))) / 2, cx = mid(0), cy = mid(1), d = Math.max(...q.map(([x, y, z]) => z + Math.max(Math.abs(y - cy) / tn, Math.abs(x - cx) / (tn * as)) * 1.05));
+    const c = this.c; if (!c) this.c = [cx, cy, d]; else { c[0] += (cx - c[0]) * slow; c[1] += (cy - c[1]) * slow; c[2] = d > c[2] ? d : c[2] + (d - c[2]) * slow; }
+    this.cam.up.set(0, 1, 0); this.cam.position.set(this.c[0], this.c[1], this.c[2]); this.cam.lookAt(this.c[0], this.c[1], 0);
+  },
   tick(t) {
-    if (!this.on || !this.el.clientWidth) { this.raf = 0; return; }
+    if (!this.on || !this.el.clientWidth || document.hidden) { this.raf = 0; return; }
     this.raf = requestAnimationFrame((q) => this.tick(q));
     const dt = Math.min(0.1, (t - this.last) / 1000); this.last = t;
-    const w = this.el.clientWidth, h = this.el.clientHeight, T = this.kind === 'timer', m = this.mode, { pl, pu, ph, cam } = this;
-    if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+    const w = this.el.clientWidth, h = this.el.clientHeight, T = this.kind === 'timer', m = this.mode, { pl, pu, ph, cam } = this; let still = false;
+    if (this.w !== w || this.h !== h) { this.w = w; this.h = h; this.r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); this.c = null; }
+    if (this.was !== m + this.kind) { this.was = m + this.kind; this.c = null; const o = m === 'hero' ? 'XYZ' : 'YXZ'; [pl, pu].forEach((g) => { g.rotation.order = o; g.position.set(0, 0, 0); g.scale.setScalar(1); }); this.plIn.userData.prop('fly'); this.fold = 0; cam.up.set(0, 1, 0); }
+    if (!this.t0) { this.t0 = t; [this.ry, this.rx] = HERO[this.kind]; if (T && w / h > 3.6) this.rx = 0.22; this.vx = this.vy = 0; this.pv = m === 'hero' ? 26 : 0; }
     this.plIn.position.y = m === 'hz' ? -62 : 0;                      // горизонт: крыло стоит на пунктире
-    pl.visible = T; pu.visible = !T; ph.visible = m === 'align';
-    const look = (x, y, z, d, up) => { const k = Math.max(1, (up || 1.25) / cam.aspect), l = Math.hypot(x, y, z); cam.position.set(x / l * d * k, y / l * d * k, z / l * d * k); cam.lookAt(0, 0, 0); };
-    if (m === 'spin') {
+    this.puIn.position.y = m === 'hero' ? -24 : 0;
+    pl.visible = T || m === 'fly'; pu.visible = !T && m !== 'fly'; ph.visible = m === 'align'; this.ax.visible = m === 'align' && T; this.fl.visible = m === 'fly';
+    const look = (x, y, z, d, up, tz) => { const k = Math.max(1, (up || 1.25) / cam.aspect), l = Math.hypot(x, y, z); cam.position.set(x / l * d * k, y / l * d * k, z / l * d * k + (tz || 0)); cam.lookAt(0, 0, tz || 0); };
+    const s = (t - this.t0) / 1000;
+    if (m === 'fly') this.flyTick(s, dt, cam);
+    else if (m === 'hero') {
+      const o = T ? pl : pu, a = Math.exp(-dt * 3.2), e = Math.max(0, 1 - s / 1.5), intro = e * e * e * 1.5;   // в начале модель сама доворачивается
+      if (!this.held) { this.ry += this.vx * dt; this.rx = Math.max(-1.45, Math.min(1.45, this.rx + this.vy * dt)); this.vx *= a; this.vy *= a; }
+      o.rotation.set(this.rx, this.ry + intro, 0); o.updateMatrix();
+      this.fit(T ? BOX.timer : BOX.pult, o.matrix, Math.min(1, dt * 7));
+      const want = T && this.spin || this.held || s < 1.2 ? 26 : 0; this.pv += (want - this.pv) * Math.min(1, dt * 1.8); if (!want && this.pv < 0.3) this.pv = 0;
+      still = !this.held && !this.pv && e === 0 && Math.abs(this.vx) + Math.abs(this.vy) < 0.004;   // ничего не движется - не рисуем, бережём батарею
+    } else if (m === 'spin') {
       if (this.run) this.a += dt;                                     // три оси сразу: так и надо крутить плату
       const a = this.a, o = T ? pl : pu;
       if (T) o.rotation.set(Math.sin(a * 0.9) * 0.9 * +this.run + 0.12, -a * 0.8 - 2.4, Math.sin(a * 0.6) * 0.8 * +this.run - 0.12); else o.rotation.set(Math.sin(a * 0.9) * 0.9 * +this.run, (this.run ? a * 0.8 : 0.35), Math.sin(a * 0.6) * 0.7 * +this.run);
       if (T) look(0, 900, 2600, 4600, 1); else look(0, 40, 500, 560, 0.8);
+      still = !this.run && s > 0.1;
     } else if (m === 'align') {
-      const f = Math.sin(t / 700) * 8;
-      if (T) { pl.rotation.set(0, 0, 0); ph.position.set(0, 300 + f, 60); ph.scale.setScalar(1.05); ph.rotation.set(-Math.PI / 2, 0, 0); look(0, 2300, 2500, 4700, 1); }
-      else { pu.rotation.set(-Math.PI / 2, 0, 0); pu.position.set(-62, 0, 8); ph.position.set(62, 0 + f * 0.15, 0); ph.scale.setScalar(0.5); ph.rotation.set(-Math.PI / 2, 0, 0); look(0, 420, 300, 640, 1); }
+      // телефон подъезжает сзади к хвосту, потом модель и телефон вместе поворачиваются: смотрят в одну сторону
+      const k = 1 - Math.pow(1 - Math.min(1, s / 1.1), 3), y = Math.sin(Math.max(0, s - 1.1) * 0.9) * 0.34;
+      if (T) {
+        const c = Math.cos(y), n = Math.sin(y), z = 1040 + (1 - k) * 700; pl.rotation.set(0, y, 0); pl.position.set(-190 * n, 0, -190 * c);
+        ph.scale.setScalar(1.75); ph.rotation.set(-Math.PI / 2, 0, y); ph.position.set(z * n, 0, z * c);
+        this.ax.rotation.y = y; this.ax.scale.setScalar(1); const q = (s * 0.55) % 1; this.dash.forEach((d, i) => { const u = (i + q) / 9; d.position.z = 700 - u * 1430; d.position.y = -40; d.visible = s > 1.1; d.scale.y = Math.min(1, Math.min(u, 1 - u) * 9); });
+        look(0, 2500, 2300, 5800, 1.1, 260);
+      } else { pu.rotation.set(-Math.PI / 2, 0, y); pu.position.set(-62, 0, 8); ph.position.set(62 + (1 - k) * 120, 0, 0); ph.scale.setScalar(0.5); ph.rotation.set(-Math.PI / 2, 0, y); look(0, 420, 300, 640, 1); }
     } else {
       const k = Math.min(1, dt * 9), q = (n, v) => { this[n + 'S'] = (this[n + 'S'] || 0) + (v - (this[n + 'S'] || 0)) * k; return this[n + 'S']; };
       pl.rotation.set(q('pitch', this.pitch) * D, 0, -q('roll', this.roll) * D); look(0, 330, 3000, 4500, 1);
     }
-    if (m !== 'align') pu.position.set(0, 0, 0);
-    this.r.render(this.sc, cam);
+    if (T || m === 'fly') { this.plIn.userData.blades.rotation.z += this.pv * dt; this.disc.material.opacity = this.isDay ? 0 : Math.min(0.09, this.pv * 0.003); this.disc.visible = this.pv > 1; }
+    this.r.render(this.sc, cam); if (this.o.first) { const f = this.o.first; this.o.first = null; f(); }
+    if (still) { cancelAnimationFrame(this.raf); this.raf = 0; }
+  },
+  flyTick(s, dt, cam) {
+    const T = THREE, P = this.P, u = s * (this.o.speed || 1), N = P.length, end = N / 90 - 0.02, t = this.o.loop ? u % (end + 0.9) : Math.min(u, end), i = Math.min(N - 1, Math.floor(t * 90)), q = P[i], pl = this.pl;
+    const r = new T.Vector3().crossVectors(q.f, new T.Vector3(0, 1, 0)).normalize(), up = new T.Vector3().crossVectors(r, q.f), c = Math.cos(q.bank), n = Math.sin(q.bank);
+    const X = r.clone().multiplyScalar(c).addScaledVector(up, -n), Y = up.clone().multiplyScalar(c).addScaledVector(r, n), fade = this.o.loop ? 1 - sm(t, end, end + 0.8) : 1;
+    pl.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(X, Y, q.f.clone().negate())); pl.position.copy(q.p); pl.scale.setScalar(SPAN / 1740 * Math.max(0.001, fade));
+    // винт: в наборе на оборотах, после выхода на прямую лопасти складываются назад
+    const g = sm(t, CLIMB + 0.1, LEVEL + 0.2); this.pv = 38 * (1 - g); if (g > 0 && g < 1 || this.fold !== g) { this.fold = g; this.plIn.userData.foldTo(g); }
+    this.tr.geometry.setDrawRange(0, Math.max(0, i - 6) * this.tn * 6); this.sh.geometry.setDrawRange(0, i); this.tr.material.opacity = fade; this.sh.material.opacity = 0.75 * fade; this.rings.forEach((l, k) => { l.material.opacity = 0.8 - k * 0.2; });
+    // камера: сначала близко к модели, потом отъезжает и показывает всю схему
+    if (!this.c) { const m = new T.Matrix4().makeRotationX(0.42).multiply(new T.Matrix4().makeRotationY(-0.35)), pts = P.filter((_, k) => k % 12 === 0).map((a) => a.p.toArray()); const L = pts.concat(pts.map(([x, y, z]) => [x, y + 9, z]), pts.map(([x, y, z]) => [x - 24, y, z]), pts.map(([x, y, z]) => [x + 24, y, z]), [[-29, 0, 0], [29, 0, 0], [0, 0, 29]]); this.fit(L, m, 1); let a = -30, b = 30; const mid = P.map((q) => { const x = q.p.clone().applyMatrix4(m).x; a = Math.min(a, x - 24); b = Math.max(b, x + 24); return (a + b) / 2; }); this.view = { m, inv: m.clone().invert(), c: this.c.slice(), mid }; }
+    const V = this.view, k = 0.38 + 0.62 * sm(t, 0.1, 3.1), a = q.p.clone().applyMatrix4(V.m), z = 1 - sm(t, 0.1, 3.1), cx = (V.mid[i] + (V.c[0] - V.mid[N - 1]) * t / end) * (1 - z) + a.x * z, cy = V.c[1] * (1 - z) + a.y * z;
+    cam.up.set(0, 1, 0).transformDirection(V.inv); cam.position.set(cx, cy, V.c[2] * k).applyMatrix4(V.inv); cam.lookAt(new T.Vector3(cx, cy, 0).applyMatrix4(V.inv));
   },
 };
-window.F1B3D = { plane, pult, light, stage };
+const SPAN = 46;
+// крайние точки, чтобы модель в меню всегда влезала целиком, как ни поверни
+const BOX = {
+  timer: [[0, 0, -305], [0, 0, 985], [0, 102, 850], [860, 190, -40], [-860, 190, -40], [222, 14, 930], [-222, 14, 930], [215, 215, -278], [-215, 215, -278], [215, -215, -278], [-215, -215, -278]].map(([x, y, z]) => [x, y, z - 160]),
+  pult: [[-37, -57, 9], [37, -57, 9], [-37, 57, 9], [37, 57, 9], [-37, -57, -9], [37, -57, -9], [-37, 57, -9], [37, 57, -9], [23, 105, 3], [23, 105, -3]].map(([x, y, z]) => [x, y - 24, z]),
+};
+if (window.UI) UI.on(() => { if (stage.on && stage.ok) { stage.look(); stage.wake(); } });   // сменился день или ночь
+['visibilitychange', 'resize'].forEach((n) => (n === 'resize' ? window : document).addEventListener(n, () => stage.wake()));
+window.F1B3D = { plane, pult, light, stage, load: load3 };
 })();

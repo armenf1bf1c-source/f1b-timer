@@ -15,7 +15,7 @@ function loadThree() {
   if (threeLoading) return threeLoading;
   const add = (src) => new Promise((ok, err) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = err; document.head.appendChild(s); });
   const ex = (f) => add('lib/' + f);
-  threeLoading = add('lib/three.min.js')
+  threeLoading = F1B3D.load()
     .then(() => ex('OrbitControls.js'))
     // App_v21: тонкие линии постоянной толщины на экране; не загрузились - будет обычная линия
     .then(() => ex('LineSegmentsGeometry.js').then(() => ex('LineGeometry.js')).then(() => ex('LineMaterial.js'))

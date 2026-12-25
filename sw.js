@@ -5,22 +5,21 @@
 //    всю версию целиком. Хоть один файл не тот или не скачался - остаётся прежняя версия.
 // ОТПЕЧАТКИ пишет tools/app_hash_v1.py - запускать после любой правки приложения.
 // ВАЖНО для iPhone: в fetch() нельзя передавать сам запрос страницы с настройками - только адрес строкой.
-const BUILD = 31;
+const BUILD = 32;
 const TILE_CACHE = 'f1b-tiles-v1', APP_CACHE = 'f1b-app-b' + BUILD;
 const TILE_HOSTS = ['server.arcgisonline.com'];
 /*FILES*/
 const FILES = {
-  'app.css': 'a7f7a2ef9d145f41',
-  'app.js': '8bc30c3a73d3c65d',
-  'f1b3d.js': '8b9de43bd1978935',
-  'flights.js': '444c3e7893fb7333',
+  'app.css': '9588e861e2741aa2',
+  'app.js': '0448dcb2f70ed5c0',
+  'f1b3d.js': '24422c27853032d1',
+  'flights.js': '1e57c2254252d96e',
   'icon.svg': '09655604ed70d8b0',
   'img/f1b.webp': 'cd7ca5519ea3af27',
-  'img/f1b_fly.webp': 'bc089c273a3ba817',
   'img/f1b_top.webp': '68388caec2cd839e',
   'img/pult.webp': '3973bda0aa859053',
-  'index.html': '91a66eccc8d470a1',
-  'intro3d.js': 'cec583b05a583cf8',
+  'index.html': '1ba8f593c0213814',
+  'intro3d.js': 'e3a15d6b4d28c601',
   'lib/fonts/ScienceGothic-cyrillic.woff2': '24dae38611f5e368',
   'lib/fonts/ScienceGothic-latin.woff2': '390c055a4a350be4',
   'lib/fonts/ScienceGothic-OFL.txt': '458d52d8460dc5cb',
@@ -39,14 +38,14 @@ const FILES = {
   'lib/LineSegmentsGeometry.js': '03f1c34a034a815c',
   'lib/OrbitControls.js': '02bb4ade710f3e60',
   'lib/three.min.js': '9274bbcec8d96168',
-  'live.js': '7749f38e0b179368',
+  'live.js': '68ccb40f2a8e419a',
   'manifest.webmanifest': 'dbfb2a6e0bf1d972',
-  'nav.js': 'e431e4a57dc0aa89',
-  'screens.css': 'ec7fe76e51183451',
-  'screens.js': 'a7b427ba02a790bc',
-  'timer.js': '37100c2adc309b39',
-  'ui.js': 'eefc0509d1e92656',
-  'view3d.js': '7f9c97f27c977a69',
+  'nav.js': '6c2d5ce8f04d4f88',
+  'screens.css': '0c70ca14e484af8d',
+  'screens.js': '85502a50354baf41',
+  'timer.js': '93a1d9d07a595f63',
+  'ui.js': 'c9d43af344551baf',
+  'view3d.js': 'eaaa4f19d043c785',
 };
 /*END*/
 const urlOf = (f) => new URL(f, self.registration.scope).href;

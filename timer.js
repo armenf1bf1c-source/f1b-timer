@@ -280,11 +280,11 @@ function flightTab(k) {
 function chartKind(i) { FD.kind = i; $$('#fKinds button').forEach((b, k) => b.setAttribute('aria-pressed', k === i)); drawChart(); }
 function renderNow() {
   const p = FD.F.pts[FD.i], ph = PHASE[p.phase], vs = [signed(p.vs || 0), tr('м/с'), tr('подъём'), p.vs > 0.2 ? 'gr' : p.vs < -1.5 ? 'rd' : ''];
-  const alt = [Math.round(p.alt) || 0, tr('м'), tr('высота')], pos = [p.pos == null ? '—' : p.pos === 7 ? 'DT' : p.pos, '', tr('серво')];
+  const alt = [Math.round(p.alt) || 0, tr('м'), tr('высота'), 'ye'], pos = [p.pos == null ? '—' : p.pos === 7 ? 'DT' : p.pos, '', tr('серво'), p.pos === 7 ? 'rd' : 'te'];
   UI.facts($('#fNow'), [[fmtTime(FD.t), '', tr(ph.t), '', ph.c], alt, vs, pos]);
   if (!$('#f3d').classList.contains('full')) return;
   UI.text($('#fhTime'), fmtTime(FD.t)); UI.text($('#fhTitle'), tr(ph.t));
-  UI.html($('#fhGrid'), hudCells([alt, vs, [p.spd == null ? '—' : comma(p.spd * 3.6, 0), tr('км/ч'), tr('скорость')], pos, [comma(p.roll || 0, 0) + '°', '', tr('крен')], [comma(p.pitch || 0, 0) + '°', '', tr('тангаж')], [Math.round(p.hdg || 0) + '°', '', tr('курс')], [ok(p.temp) ? comma(p.temp) : '—', ok(p.temp) ? '°C' : '', tr('воздух')]]));
+  UI.html($('#fhGrid'), hudCells([alt, vs, [p.spd == null ? '—' : comma(p.spd * 3.6, 0), tr('км/ч'), tr('скорость')], pos, [comma(p.roll || 0, 0) + '°', '', tr('крен'), 'te'], [comma(p.pitch || 0, 0) + '°', '', tr('тангаж'), 'te'], [Math.round(p.hdg || 0) + '°', '', tr('курс'), 'bl'], [ok(p.temp) ? comma(p.temp) : '—', ok(p.temp) ? '°C' : '', tr('воздух')]]));
 }
 function setFT(t) {
   const P = FD.F.pts;
@@ -297,15 +297,15 @@ function setFT(t) {
 function setFPlay(on) { FD.play = on; for (const q of ['#fpPlay svg', '#fhPlay svg']) UI.icon($(q), on ? 'pause' : 'play'); }
 function renderSum() {
   const st = stats(FD.F), F = FD.F, sp = tr('м/с');
-  const m = (l, v, u, s) => `<div><span>${tr(l)}</span><b>${v}${u ? ' ' + u : ''}</b>${s ? `<small>${s}</small>` : ''}</div>`;
+  const m = (l, v, u, s, c) => `<div><span>${tr(l)}</span><b class="${c || ''}">${v}${u ? ` <i>${u}</i>` : ''}</b>${s ? `<small>${s}</small>` : ''}</div>`;
   const [dv, du] = st.drift != null ? fmtDist(st.drift) : ['—', ''];
   UI.html($('#fSum'),
     m('В воздухе', fmtTime(st.dur), '', F.dtT != null ? tr('DT в {t}', { t: fmtTime(F.dtT) }) : '')
-    + m('Наибольшая высота', Math.round(st.top.alt), tr('м'), tr('на {t}', { t: fmtTime(st.top.t) }))
-    + m('Высота на DT', st.dtAlt != null ? Math.round(st.dtAlt) : '—', st.dtAlt != null ? tr('м') : '')
-    + m('Снос', dv, du, st.drDir != null ? tr('на {d}, {b}°', { d: dirName(st.drDir), b: Math.round(st.drDir) }) : tr('нет GPS'))
+    + m('Наибольшая высота', Math.round(st.top.alt), tr('м'), tr('на {t}', { t: fmtTime(st.top.t) }), 'ye')
+    + m('Высота на DT', st.dtAlt != null ? Math.round(st.dtAlt) : '—', st.dtAlt != null ? tr('м') : '', '', st.dtAlt != null ? 'rd' : '')
+    + m('Снос', dv, du, st.drDir != null ? tr('на {d}, {b}°', { d: dirName(st.drDir), b: Math.round(st.drDir) }) : tr('нет GPS'), st.drift != null ? 'ye' : '')
     + m('Снижение', comma(st.sink, 2), sp, tr('среднее в планировании'))
-    + m('Лучший подъём', comma(st.lift, 1), sp, tr(st.lift > 0.1 ? 'был термик' : 'термика не было'))
+    + m('Лучший подъём', comma(st.lift, 1), sp, tr(st.lift > 0.1 ? 'был термик' : 'термика не было'), st.lift > 0.1 ? 'gr' : '')
     + m('Наибольшая скорость', comma(st.maxSpd * 3.6, 0), tr('км/ч'))
     + (st.t0 !== undefined ? m('Воздух', comma(st.t0), '°C', tr('наверху {t} °C', { t: comma(st.tMin) })) : m('Воздух', '—', '', tr('нет в записи')))
     + (st.bat0 !== undefined ? m('Батарея', comma(st.bat0, 2), tr('В'), tr('после {v} В', { v: comma(st.bat1 ?? st.bat0, 2) })) : '')

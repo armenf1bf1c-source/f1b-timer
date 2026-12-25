@@ -4,7 +4,7 @@
 //  под ним виден прошлый. Отпустил дальше трети экрана (или быстро) - назад, иначе вернулся.
 //  Сам переход делает кнопка «Назад» этого экрана: вся её логика остаётся одна.
 //  Где пальцем двигают что-то другое (рычаг, дорожки, график, ползунок) свайпа нет;
-//  на карте и в 3D - от левого края (полоска .edge).
+//  на карте, в 3D и на модели в меню - от левого края (полоска .edge).
 // ============================================================================
 (function () {
 const PREV = {
@@ -12,7 +12,7 @@ const PREV = {
   'scr-cal': () => (LIVE.calK === 'timer' ? 'scr-timer' : 'scr-phub'), 'scr-dir': () => 'scr-flights', 'scr-flight': () => (dirOpen && dirBy(dirOpen) ? 'scr-dir' : 'scr-flights'), 'scr-pult': () => 'scr-phub',
 };
 const BACK = { 'scr-timer': '#tBack', 'scr-phub': '#phBack', 'scr-flights': '#scr-flights .back-t', 'scr-cal': '#cBack', 'scr-dir': '#dBack', 'scr-flight': '#fdBack', 'scr-pult': '#pBack' };
-const NO = 'input,textarea,select,.lever,.lane,.kinds,.ck,#chCv,#map,#view3d,.f3d';
+const NO = 'input,textarea,select,.lever,.lane,.kinds,.ck,#chCv,#map,#view3d,.f3d,.hero';
 const back = (id) => { SW.quiet = true; try { if (id === 'guide') $('#gX').click(); else if (BACK[id]) $(BACK[id]).click(); else backToTimer(); } finally { SW.quiet = false; } };
 let g = null, seen = null;
 // элемент под пальцем могут перерисовать, тогда до document касание не дойдёт: слушаем и его самого
@@ -37,7 +37,7 @@ function move(e) {
     if (Math.abs(dy) > 10 && Math.abs(dy) > dx * 0.8 || dx < -10 || !e.cancelable || win(g.el)) { drop(); return; }   // это прокрутка списка
     if (dx < 10) return;
     g.on = true; g.x += 10; g.el.classList.add('drag');
-    if (g.el.id !== 'guide') { const id = PREV[g.el.id](); if (id === 'scr-timer') LIVE.renderTimer(); else if (id === 'scr-pick') LIVE.cards(); else if (id === 'scr-phub') LIVE.renderPHub(); g.un = $('#' + id); g.un.classList.add('under'); }
+    if (g.el.id !== 'guide') { const id = PREV[g.el.id](); if (id === 'scr-timer') LIVE.renderTimer(); else if (id === 'scr-pick') LIVE.cards(); else if (id === 'scr-phub') LIVE.renderPHub(); g.un = $('#' + id); g.un.classList.add('under'); F1B3D.stage.wake(); }
   }
   e.preventDefault();
   const dt = e.timeStamp - g.lt; if (dt > 0) { g.v = 0.6 * g.v + 0.4 * (t.clientX - g.lx) / dt; g.lx = t.clientX; g.lt = e.timeStamp; }
@@ -55,5 +55,6 @@ document.addEventListener('touchmove', move, { passive: false });
 function end() { if (g && !g.end) settle(g.on && (g.dx > g.w * 0.35 || g.v > 0.45 && g.dx > 24)); }
 function off() { if (g && !g.end) settle(false); }
 document.addEventListener('touchend', end); document.addEventListener('touchcancel', off);
+$$('.hero').forEach((n) => { const e = document.createElement('i'); e.className = 'edge'; n.append(e); });   // модель крутят пальцем, а от левого края - назад
 $$('.edge').forEach((n) => n.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false }));   // у края свой жест «назад» есть и у Safari
 })();

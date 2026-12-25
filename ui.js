@@ -352,7 +352,7 @@ const EN = {
   'Начать заново': 'Start again',
   'Начать': 'Start',
   'Рядом железо. Отойди от машины и металла': 'Iron nearby. Move away from cars and metal',
-  'Встань сзади, у хвоста.\nТелефон над моделью, верхом к носу': 'Stand behind, at the tail.\nPhone above the model, top towards the nose',
+  'Встань сзади, у хвоста.\nНаправь телефон верхом к носу': 'Stand behind, at the tail.\nPoint the phone\'s top at the nose',
   'Держи телефон рядом с пультом,\nверхом в ту же сторону': 'Hold the phone next to the remote,\ntop pointing the same way',
   'Дальше: горизонт': 'Next: horizon',
   'Сверить ещё раз': 'Compare again',
@@ -471,7 +471,7 @@ const ic = (n, s, w) => `<svg class="ic" width="${s || 24}" height="${s || 24}" 
 const PULT = '<path d="M22-42V-70"/><rect x="-36" y="-42" width="72" height="112" rx="10"/><rect x="-26" y="-31" width="52" height="60" rx="3"/><circle cx="-18" cy="50" r="6.5"/><circle cx="0" cy="50" r="6.5"/><circle cx="18" cy="50" r="6.5"/>';
 const DRAW = {
   model: '<img class="shot" src="img/f1b.webp" alt="" width="866" height="364" draggable="false">',       // снимки с 3D-моделей: tools/app_model_v1.py
-  pult: '<img class="shot" src="img/pult.webp" alt="" width="288" height="560" draggable="false">',
+  pult: '<img class="shot" src="img/pult.webp" alt="" width="288" height="598" draggable="false">',
 };
 
 /* ---------- Запись в страницу: только если стало другим ---------- */
@@ -482,7 +482,7 @@ const unit = (v, u) => `${v}${u ? ` <small>${u}</small>` : ''}`;
 function facts(box, list) {
   [...box.children].forEach((d, i) => {
     const f = list[i]; d.hidden = !f; if (!f) return;
-    html(d.firstElementChild, unit(f[0], f[1])); d.firstElementChild.className = f[3] || '';
+    html(d.firstElementChild, unit(f[0], f[1])); d.firstElementChild.className = f[0] === '—' && f[3] !== 'mut' ? '' : f[3] || '';   // нет данных - без цвета, нет связи - серый
     text(d.lastElementChild, f[2]); d.lastElementChild.className = f[4] || '';
   });
 }

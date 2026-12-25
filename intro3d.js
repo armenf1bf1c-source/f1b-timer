@@ -1,52 +1,21 @@
 // ============================================================================
-//  intro3d.js - «Термик»: модель F1B (снимки с 3D-модели, 72 поворота) набирает высоту (жёлтая линия) и кружит в термике (зелёная).
-//  Заставка и экран «Подключаюсь». Без библиотек, canvas 2D, цвета - из screens.css (день и ночь).
-//  thermal(canvas) -> stop()
+//  intro3d.js - заставка и экран «Подключаюсь»: живая модель F1B летит по своей схеме (App_v32).
+//  Набор одной длинной спиралью, винт крутится; выход на прямую, лопасти складываются; потом очень большие круги.
+//  Сама сцена - F1B3D.stage, режим fly. Нет WebGL - остаётся картинка модели.
 // ============================================================================
 (function () {
 'use strict';
-const fly = new Image(); fly.src = 'img/f1b_fly.webp';
-function thermal(cv) {
-  const x = cv.getContext('2d'), t0 = performance.now(), TURN = Math.PI * 2;
-  let stopped = false;
-  (function frame(now) {
-    if (stopped) return;
-    requestAnimationFrame(frame);
-    const w = cv.clientWidth, h = cv.clientHeight, k = Math.min(3, window.devicePixelRatio || 1);
-    if (!w || !h) return;
-    if (cv.width !== Math.round(w * k) || cv.height !== Math.round(h * k)) { cv.width = Math.round(w * k); cv.height = Math.round(h * k); }
-    x.setTransform(k, 0, 0, k, 0, 0); x.clearRect(0, 0, w, h);
-    const css = getComputedStyle(cv), C = (n) => css.getPropertyValue(n).trim();
-    const P = (a) => { const u = a / TURN, r = 58 + u * 9; return [w / 2 + r * Math.cos(a) * 1.25 + u * 5 - 12, h * 0.56 - u * 52 + r * Math.sin(a) * 0.34]; };
-    x.lineWidth = 1; x.strokeStyle = C('--line');
-    for (let i = 1; i < 4; i++) { x.beginPath(); x.ellipse(w / 2, h * 0.58, i * 52, i * 15, 0, 0, TURN); x.stroke(); }
-    const A = (((now - t0) / 1000 * 5) % (TURN * 4.4)) + 0.6;            // где сейчас модель на спирали
-    const climb = C('--climb'), green = C('--green');
-    x.lineWidth = 2; x.lineCap = 'round';
-    for (let a = 0; a < A; a += 0.06) {
-      const p = P(a), q = P(Math.min(A, a + 0.06));
-      x.strokeStyle = a < 4.4 ? climb : green; x.globalAlpha = 0.25 + 0.75 * (a / A);
-      x.beginPath(); x.moveTo(p[0], p[1]); x.lineTo(q[0], q[1]); x.stroke();
-    }
-    x.globalAlpha = 1;
-    if (fly.complete && fly.naturalWidth) {                               // поворот на круге -> готовый снимок (9 в ряд, через 5 градусов)
-      const p = P(A), N = fly.naturalWidth / 9, i = Math.round(A / TURN * 72) % 72, Z = Math.min(170, w * 0.42);
-      x.drawImage(fly, (i % 9) * N, Math.floor(i / 9) * N, N, N, p[0] - Z / 2, p[1] - Z / 2, Z, Z);
-    }
-  })(performance.now());
-  return () => { stopped = true; };
-}
-window.thermal = thermal;
+const st = F1B3D.stage, sp = document.getElementById('splash'), box = document.getElementById('splashCv'), t0 = performance.now(); let tm = 0;
+const hide = () => { if (sp.classList.contains('gone')) return; clearTimeout(tm); sp.classList.add('gone'); setTimeout(() => { st.hide(box); sp.remove(); }, 450); };
+const left = (ms) => { clearTimeout(tm); tm = setTimeout(hide, Math.max(300, ms)); };
+left(2600);                                            // 3D не загрузилось - не держим
+st.show(box, 'timer', 'fly', { speed: 1.75, first() { left(Math.min(3700, 5000 - (performance.now() - t0))); } });
+sp.addEventListener('click', hide);
 
-// заставка при открытии: до 2,9 с, нажатие пропускает
-const sp = document.getElementById('splash'), stop = thermal(document.getElementById('splashCv'));
-const hide = () => { if (sp.classList.contains('gone')) return; sp.classList.add('gone'); setTimeout(() => { stop(); sp.remove(); }, 450); };
-setTimeout(hide, 2900); sp.addEventListener('click', hide);
-
-// тот же термик, пока идёт подключение
-const ov = document.getElementById('connecting'); let stopC = null;
+// тот же полёт, пока идёт подключение: по кругу
+const ov = document.getElementById('connecting'), cv = document.getElementById('connCv'); let on = false;
 new MutationObserver(() => {
-  if (!ov.hidden && !stopC) stopC = thermal(document.getElementById('connCv'));
-  if (ov.hidden && stopC) { stopC(); stopC = null; }
+  if (on === !ov.hidden) return; on = !ov.hidden;
+  if (on) st.show(cv, 'timer', 'fly', { speed: 1.25, loop: true }); else st.hide(cv);
 }).observe(ov, { attributes: true, attributeFilter: ['hidden'] });
 })();
